@@ -1,6 +1,7 @@
 # 积木仪表投屏引擎与开放设计器 (Jimu DIMCast & Designer)
 
 [![License: GPL-3.0 with Linking Exception](https://img.shields.io/badge/License-GPL--3.0%20with%20Linking%20Exception-blue.svg)](./LICENSE)
+[![Online Designer](https://img.shields.io/badge/Designer-Online%20Workbench-brightgreen.svg)](https://a437936609.github.io/jimu-dimcast/)
 [![Platform](https://img.shields.io/badge/Platform-Lynkco%20820A%20(dcy11__a1)-orange.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Display](https://img.shields.io/badge/Display-1920%C3%97720%20(8:3%20HDMI)-green.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Schema](https://img.shields.io/badge/Schema-dim--theme%2Fv1-purple.svg)](./docs/DIM_THEME_V1_SPEC.md)
@@ -75,6 +76,9 @@ jimu-dimcast/
 ---
 
 ## 三、积木仪表设计器 (designer/)
+
+> **🌐 在线直接体验**：无需任何安装，通过 GitHub Pages 即可直接打开设计器：  
+> 👉 [**https://a437936609.github.io/jimu-dimcast/**](https://a437936609.github.io/jimu-dimcast/)
 
 位于 `designer/` 目录的仪表设计器是一款完全在浏览器端运行的轻量化工作台：
 
