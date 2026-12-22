@@ -1,0 +1,133 @@
+# `dim-theme/v1` 开放式仪表主题开发者规范
+
+适用于领克 820A（`dcy11_a1`，Android 9 SDK 28，`Display 1` HDMI `1920×720`）积木仪表投屏引擎（`com.uestcit.jimu.dimcast ≥ 1.3.0`，向后兼容 `1.1.0+`）。
+
+## 1. 双格式封装结构
+
+| 格式 | 后缀 | 清单位置 | 资源目录 |
+|---|---|---|---|
+| 独立仪表包 | `.dimtheme`（ZIP） | `dim-theme.json` | `assets/*` |
+| 中控主题内嵌 | `.xtz`（ZIP） | `dim/dim-theme.json` | `dim/assets/*` |
+| 目录调试态 | 文件夹 | `dim-theme.json` 或 `dim/dim-theme.json` | 同级 `assets/*` |
+
+**安全与体积上限**（由引擎 `DimThemePackageReader` 与离线校验脚本 `scripts/verify-dim-theme.py`、以及网页主题设计器 `dim-schema.js` 共同强制执行）：
+- 禁止绝对路径、盘符、以及任何包含 `..` 的路径（防 Zip Slip）。
+- `dim-theme.json` ≤ **256 KB**
+- 单张图片（`.png` / `.jpg` / `.jpeg` / `.webp`）≤ **8 MB**（背景建议 `1920×720` JPEG）
+- 单个字体（`.ttf` / `.otf`）≤ **4 MB**（通过顶层 `fonts` 映射声明并引用）
+- 驻车循环视频（`.mp4`）≤ **24 MB**（引擎流式解压至 `cacheDir/dim_video/`，不入 Java 堆）
+
+## 2. 弧形画布与原车 MCU 安全区（A–H）
+
+画布固定逻辑尺寸 `1920×720`。实车弧形可见外框、A–H 分级叠加层与 **8 个细节子区** 统一记录在 `dim-geometry.json`。
+- **实底遮挡估计（A 顶部状态区 / H 底部状态栏）**：建议完全避开主信息。
+- **半透/文字叠加参考（B–G）**：底图可连续绘制，关键文字酌情避让。
+- 中央推荐主视区：约 `x: 480..1440, y: 290..595`。
+- 离线校验：
+  ```bash
+  python tools/verify-dim-theme.py path/to/theme.dimtheme
+  ```
+
+## 3. 顶层 Schema（含 `1.3.0` 可选增强字段）
+
+```json
+{
+  "schema": "dim-theme/v1",
+  "id": "telemetry_sport",
+  "name": "性能车况 HUD",
+  "author": "Jimu",
+  "version": "1.0.0",
+  "canvas": { "width": 1920, "height": 720 },
+  "capabilities": { "supportsTheme": true, "supportsMapOverlay": true },
+  "tokens": {
+    "day": { "bgTop": "#09111C", "bgBottom": "#060A12", "accent": "#38BDF8", "text": "#F8FAFC", "muted": "#94A3B8", "pillBg": "#CC0B1320", "pillBorder": "#6638BDF8" },
+    "night": { "bgTop": "#04080F", "bgBottom": "#020409", "accent": "#22D3EE", "text": "#CBD5E1", "muted": "#64748B", "pillBg": "#DD060B14", "pillBorder": "#5522D3EE" }
+  },
+  "driveModeTokens": {
+    "ECO": { "accent": "#22C55E", "pillBorder": "#6622C55E" },
+    "SPORT": { "accent": "#FF3B30", "pillBorder": "#AAFF3B30" },
+    "SNOW": { "accent": "#60A5FA", "pillBorder": "#6660A5FA" }
+  },
+  "fonts": {
+    "display": "assets/hud.ttf"
+  },
+  "themeMode": {
+    "background": {
+      "type": "gradient",
+      "topColor": "$bgTop",
+      "bottomColor": "$bgBottom",
+      "accentGlow": "$accent",
+      "blurAlbumArtFallback": false,
+      "scrimColor": "#26000000"
+    },
+    "layers": []
+  },
+  "mapOverlayMode": {
+    "layers": []
+  }
+}
+```
+
+- 颜色支持 `#RGB`、`#RRGGBB`、`#AARRGGBB` 与 `$tokenName` 引用；解析优先级：`driveModeTokens[当前驾驶模式]` → `tokens.night/day` → 默认色。
+- `themeMode.background.type` 支持 `"gradient"` | `"color"` | `"image"`；`blurAlbumArtFallback: true` 时在播放音乐且无实图（或渐变/纯色底）时自动绘制专辑封面柔焦暗底。
+- 可选 `parkVideoSrc`（如 `"assets/park_loop.mp4"`）：**仅在满足引擎安全硬门禁时静音循环播放**，否则自动回退静态底图/渐变。
+
+## 4. 支持的图层类型（`layer.type`）
+
+| 类型 | 用途 | 关键字段 |
+|---|---|---|
+| `clock` | 时钟 / 日期 | `format`（Java `SimpleDateFormat`）, `font`, `size`, `color`, `align` |
+| `text` | 动态绑定文本 | `bind`（`{{token}}` 模板，自动裁剪悬空分隔符）, `font`, `warnWhen`, `warnColor` |
+| `lyric` | 卡拉 OK 歌词（1–3 行） | `lines` (`1|2|3`), `showTranslation`, `showTitleWhenNoLyric`, `dimColor`, `highlightColor`, `background`, `borderColor`, `radius`, `font` |
+| `cover_art` | 专辑封面 | `radius`, `spinWhenPlaying`（行车自动停转） |
+| `progress` | 线性进度条 | `valueBind`, `min`, `max`, `color`, `highlightColor`, `radius`, `warnThreshold`, `warnDirection`, `warnColor`, `warnWhen` |
+| `vehicle_gauge` | 270° 弧形仪表 | `valueBind`, `min`, `max`, `strokeWidth`, `size`, `format`, `font`, `color`, `highlightColor`, `warnThreshold`, `warnDirection`, `warnColor`, `warnWhen` |
+| `spectrum` | 音频频谱条 | `color`, `highlightColor`（行车/非 P 档自动静帧） |
+| `navi_arrow` | 导航转向箭头 | 自动解析 `ecarx.naviservice` 下发的 `arrowSvg`（无 SVG 时回退矢量箭头）, `highlightColor` |
+| `svg_path` | 矢量线/图形 | `pathData`, `strokeColor`, `strokeWidth`, `color`, `alpha` |
+| `image` | 静态贴图 | `src`（如 `assets/badge.png`）, `alpha` |
+| `shape` | 圆角矩形/底框 | `background`, `borderColor`, `borderWidth`, `radius`, `warnWhen`, `warnColor` |
+| `group` | 容器（最大嵌套 4 层） | `children[]`（子坐标相对于组左上角） |
+
+## 5. 可用模板变量（`{{token}}`）与数值绑定（`valueBind`）
+
+- **音乐 / 歌词**：`music.title`、`music.artist`、`music.album`、`music.sourcePkg`、`music.progressPct`*、`lyric.curr`、`lyric.prev`、`lyric.next`、`lyric.trans`、`lyric.progressPct`*
+- **时间**：`time.hhmm`、`time.date`
+- **导航 TBT（`ecarx.naviservice ≥ vc1147`）**：`navi.roadName`、`navi.curRoadName`、`navi.nextTurnDistM`*、`navi.nextTurnDistLabel`、`navi.remainDistM`*、`navi.remainDistLabel`、`navi.remainTimeSec`*、`navi.etaLabel`、`navi.turnId`、`navi.cameraDistM`*、`navi.cameraSpeed`*、`navi.sapaName`、`navi.sapaDistM`*、`navi.laneCount`
+- **动力 / 车况（820A AdaptAPI）**：`vehicle.speed`*、`vehicle.gear`、`vehicle.driveMode`、`vehicle.driveModeLabel`、`vehicle.rpm`*、`vehicle.fuelPct`*、`vehicle.evPct`*、`vehicle.rangeKm`*、`vehicle.odometerKm`*、`vehicle.tempAmbient`*、`vehicle.tempIndoor`*、`vehicle.coolantTemp`*、`vehicle.handbrake`
+- **胎压 / 车身 / 车窗门锁**：`vehicle.tireFL`*、`vehicle.tireFR`*、`vehicle.tireRL`*、`vehicle.tireRR`*、`vehicle.tireWarn`、`vehicle.doorOpen`、`vehicle.doorLabel`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.winFL`*、`vehicle.winFR`*、`vehicle.winRL`*、`vehicle.winRR`*、`vehicle.windowOpen`、`vehicle.windowLabel`
+- **空调 / 空气质量（AQI / PM2.5 / CO₂）**：`vehicle.aqiAmbient`*、`vehicle.aqiIndoor`*、`vehicle.aqiAmbientLevel`、`vehicle.aqiIndoorLevel`、`vehicle.pm25Ambient`*、`vehicle.pm25Indoor`*、`vehicle.co2Indoor`*、`vehicle.rain`*、`vehicle.hvacPower`、`vehicle.hvacAuto`、`vehicle.hvacFan`*、`vehicle.hvacCirc`、`vehicle.hvacTempDriver`*、`vehicle.hvacTempPass`*
+- **能耗 / 行程 / 油温（`ITripData` + VHAL）**：`vehicle.rangeFuelKm`*、`vehicle.rangeEvKm`*、`vehicle.avgFuel`*、`vehicle.avgEle`*、`vehicle.avgFeedback`*、`vehicle.tripFuel`*、`vehicle.tripEle`*、`vehicle.tripDistKm`*、`vehicle.tripDistDayKm`*、`vehicle.tripElePct`*、`vehicle.oilTemp`*（VHAL `ENGINE_OIL_TEMP 0x11600304`，**独立于水温**）、`vehicle.chargeRate`*（VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`）、`vehicle.chargeConnected`
+- **动态 / 安全警示（`ISensor` 扩展）**：`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.engineState`、`vehicle.ignitionState`、`vehicle.oilLevel`、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.warnFuelLow`、`vehicle.warnEvLow`、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnActive`
+- 带 `*` 号的字段同时支持作为 `progress` / `vehicle_gauge` 的 `valueBind`。
+
+## 6. 条件渲染（`when` / `warnWhen`）与路口放大图避让（`adjustWhen`）
+
+```json
+"when": {
+  "musicActive": true,
+  "playing": true,
+  "navigating": false,
+  "cruising": false,
+  "crossView": false,
+  "nightMode": false,
+  "gear": "P",
+  "doorOpen": false,
+  "windowOpen": false,
+  "tireAlert": false,
+  "hasCamera": false,
+  "driveMode": "SPORT,POWER",
+  "beltUnbuckled": false,
+  "charging": false,
+  "warnActive": false
+},
+"adjustWhen": { "crossView": { "x": 510, "w": 750, "alpha": 0.9 } }
+```
+
+- `gear` 与 `driveMode` 支持逗号分隔多选（如 `"D,1,2,3"` / `"SPORT,SPORT+,POWER"`）。
+
+## 7. 安全硬门禁（主题 JSON 不可绕过）
+
+- `parkVideoSrc` 静音循环视频采用 **fail-closed** 策略：仅在 `effectiveMode == THEME && gear == "P" && speed <= 0.5 km/h` 时允许运行；档位未知、离 P 或车速 > 0.5 km/h 立即停止并释放 `MediaPlayer`。
+- `cover_art` 旋转与 `spectrum` 频谱动画同样在行车/非 P 档下自动停转或静帧。
+- 夜间模式下自动叠加系统压暗系数（`nightDimFactor`，默认 `0.58`，用户可在设置端 `30%..100%` 微调）。

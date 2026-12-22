@@ -1,0 +1,182 @@
+# 积木仪表投屏引擎与开放设计器 (Jimu DIMCast & Designer)
+
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Platform](https://img.shields.io/badge/Platform-Lynkco%20820A%20(dcy11__a1)-orange.svg)](https://github.com/a437936609/jimu-dimcast)
+[![Display](https://img.shields.io/badge/Display-1920%C3%97720%20(8:3%20HDMI)-green.svg)](https://github.com/a437936609/jimu-dimcast)
+[![Schema](https://img.shields.io/badge/Schema-dim--theme%2Fv1-purple.svg)](./docs/DIM_THEME_V1_SPEC.md)
+
+领克 820A 车机平台（`dcy11_a1`，Android 9 / SDK 28）**12.3 英寸液晶仪表（1920×720 超宽屏，HDMI Display 1）开放式投屏渲染引擎**，以及纯前端自闭环运行的**积木仪表可视化设计器**。
+
+---
+
+## 目录
+
+- [一、项目架构与工作原理](#一项目架构与工作原理)
+- [二、模块构成与代码目录](#二模块构成与代码目录)
+- [三、积木仪表设计器 (designer/)](#三积木仪表设计器-designer)
+- [四、dim-theme/v1 开放主题规范与示例](#四dim-themev1-开放主题规范与示例)
+- [五、安全门禁机制 (Safety Gate)](#五安全门禁机制-safety-gate)
+- [六、编译构建与运行验证](#六编译构建与运行验证)
+- [七、车机部署与调试](#七车机部署与调试)
+- [八、开源许可协议](#八开源许可协议)
+
+---
+
+## 一、项目架构与工作原理
+
+领克 820A 座舱中控硬件配备独立第二显示通道（`Display 1`），通过车载专线直连仪表液晶屏硬件。本项目利用 Android `Presentation API` 接管仪表渲染，实现了**双屏异显、高德地图开窗穿透、全量车况总线联动、多媒体实时歌词与动态音频频谱**：
+
+```
++-----------------------------------------------------------------------------------+
+| 中控主机 (Android 9 · 1920x1080)                                                  |
+|                                                                                   |
+|  [ Ecarx AdapterAPI / CAN Bus ] ---> 车速 / 转速 / 挡位 / 胎压 / 驾驶模式          |
+|  [ MediaSession & 广播总线 ]   ---> 实时歌词 / 专辑封面 / 音频频谱数据             |
+|  [ 高德地图 车机定制版 ]       ---> 导航巡航 / 开窗引导卡片 (MapOverlay)           |
++-----------------------------------------------------------------------------------+
+                                         │
+                                         ▼ (Presentation API 渲染流)
++-----------------------------------------------------------------------------------+
+| 仪表液晶屏 (Display 1 · 1920x720 超宽 8:3)                                        |
+|                                                                                   |
+|  ┌──────────────────┐    ┌───────────────────────────┐    ┌───────────────────┐   |
+|  │ 左侧行车功能区   │    │ 中央主视区 / 高德开窗视口 │    │ 右侧车况信息区    │   |
+|  │ 车速 / ADAS 限速 │    │ 动态歌词 / 专辑 / 地图视口│    │ 挡位/转速/电量油量│   |
+|  └──────────────────┘    └───────────────────────────┘    └───────────────────┘   |
+|  └─── 原车 MCU 物理边缘参考与 A–H 分级叠加安全区 (A-H Safety Masks) ──────────────┘   |
++-----------------------------------------------------------------------------------+
+```
+
+---
+
+## 二、模块构成与代码目录
+
+```
+jimu-dimcast/
+├── app/                  # 仪表投屏 Android 引擎 (com.uestcit.jimu.dimcast)
+│   └── src/
+│       ├── main/java/    # 渲染管道、Presentation 视口控制、状态机、包解析器
+│       └── test/java/    # 完整单元测试套件 (ThemeReader/SafetyGate/TightBounds 等)
+├── designer/             # 纯前端积木仪表设计器 (零外链，支持离线与 GitHub Pages)
+│   ├── css/              # 设计器主题与编辑器自包含样式
+│   ├── data/             # 实车 1920x720 物理几何定义 (dim-geometry.json)
+│   ├── js/               # 编辑器核心、预设库、预览渲染器、草稿存储与打包器
+│   └── vendor/           # 本地字体库与 JSZip 离线依赖
+├── docs/                 # 核心规范文档
+│   ├── DIM_THEME_V1_SPEC.md       # dim-theme/v1 格式与图层完整规范
+│   ├── DESIGNER_GUIDE.md          # 网页设计器操作指引
+│   └── AUTOTASK_INTEGRATION.md    # 自动任务联动与广播交互文档
+├── samples/              # 9 套精选官方示例主题包 (.dimtheme)
+├── tools/                # 跨平台离线校验与构建工具 (Python 3)
+│   ├── verify-dim-theme.py        # 主题包规范、安全门禁与显存离线校验
+│   └── build-samples.py           # 示例包一键打包生成工具
+└── libs/                 # 领克/亿咖通 AdapterAPI 编译依赖桩
+```
+
+---
+
+## 三、积木仪表设计器 (designer/)
+
+位于 `designer/` 目录的仪表设计器是一款完全在浏览器端运行的轻量化工作台：
+
+- **自包含离线运行**：所有字体（DM Sans、Noto Sans SC）、JSZip 核心库、CSS 样式全部采用本地相对路径，**绝无任何外部 CDN 依赖**，双击或部署后即使断网亦能完美工作；
+- **双格式一键导出**：
+  - `.dimtheme`：标准独立仪表主题 ZIP 包，直接丢入车机目录即可渲染；
+  - 独立仪表 `.xtz`：遵循领克车机换肤规范组装，免打包中控 APK，直接通过桌面主题中心应用；
+- **高德投屏视口调校**：自由微调地图开窗矩形坐标（`x`, `y`, `width`, `height`），实时预览地图穿透与主题图层避让；
+- **内置 AI 提示词引擎**：包含 Midjourney（8:3 超宽生成）、ChatGPT 与 Claude 的全套 HMI 提示词模板。
+
+### 快速启动设计器
+```bash
+cd designer
+python -m http.server 8080
+# 浏览器访问 http://localhost:8080
+```
+
+---
+
+## 四、dim-theme/v1 开放主题规范与示例
+
+### 1. 规范特征
+- **固定逻辑画布**：1920 × 720 像素；
+- **12 种丰富图层**：`lyric`（多行动态歌词）、`clock`（时钟）、`text`（车况绑定文本）、`cover_art`（多媒体封面柔焦）、`progress`（进度条）、`vehicle_gauge`（电量/转速弧度表）、`spectrum`（频谱律动）、`navi_arrow`（导航引导）、`svg_path`（矢量图形）、`shape`（圆角面板）、`image`（贴图）、`group`（图层容器）；
+- **驾驶模式色彩联动**：支持 `SPORT`（赛博红）、`ECO`（青草绿）、`COMFORT`（极光蓝）动态色盘秒级响应。
+
+### 2. 官方精选示例（samples/）
+仓库内置 9 套风格各异的官方参考实现：
+1. `alpine_dawn.dimtheme`（雪山朝曦 · 极简冷感）
+2. `aurora_coast.dimtheme`（极光海岸 · 渐变流光）
+3. `carbon_apex.dimtheme`（碳纤巅峰 · 赛道性能）
+4. `ghibli_sea_train.dimtheme`（海上列车 · 吉卜力治愈）
+5. `ink_gold_ridge.dimtheme`（水墨金脊 · 东方新国风）
+6. `midnight_cruise.dimtheme`（午夜漫游 · 简约夜航）
+7. `neon_rain.dimtheme`（赛博霓虹 · 律动波形）
+8. `strike_freedom.dimtheme`（机甲风暴 · 深度定制）
+9. `telemetry_sport.dimtheme`（性能遥测 · 全车况 HUD）
+
+运行本地检验：
+```bash
+python tools/verify-dim-theme.py samples/carbon_apex.dimtheme
+```
+
+---
+
+## 五、安全门禁机制 (Safety Gate)
+
+为了保障车载环境下的行驶绝对安全与仪表系统稳定性，引擎及离线工具实现了三级安全控制：
+
+1. **行车驻车视频安全切断**：
+   - 动态背景视频（`parkVideoSrc`）仅允许在车辆处于 **P 挡（gear == 'P'）且车速 ≤ 0.5 km/h** 时激活；
+   - 挂入 D/R/N 挡或车速大于 0.5 km/h 瞬间，硬件级强制切换为静态兜底壁纸，彻底杜绝行车视线干扰；
+2. **紧包络显存防 OOM 预算 (Tight Bounds Calculation)**：
+   - 严苛限制未压缩纹理占用显存 ≤ **48 MB**，确保在 820A 车机（3GB RAM 紧缩环境）持久稳定运行；
+3. **Zip Slip 与沙箱防护**：
+   - 禁止任何带 `..`、根路径或越界路径的资源解压。
+
+---
+
+## 六、编译构建与运行验证
+
+### 编译要求
+- **JDK**：11 或 17
+- **Android SDK**：API 28 (Android 9.0 Pie)
+- **构建工具**：Gradle Wrapper（自带）
+
+### 构建命令
+```bash
+# 运行全部 7 组核心单元测试（包解析、安全门禁、紧包络、几何算子）
+./gradlew testDebugUnitTest
+
+# 编译生成 Debug 版本 APK
+./gradlew assembleDebug
+```
+构建产物输出于：`app/build/outputs/apk/debug/app-debug.apk`。
+
+---
+
+## 七、车机部署与调试
+
+1. **系统签名要求**：
+   领克 820A 投屏服务需要系统平台权限，请使用 AOSP Test Platform 签名证书（`platform.pk8` / `platform.x509.pem`）对生成的 APK 进行签名。
+
+2. **ADB 安装**：
+   ```bash
+   adb connect 192.168.43.1:5555   # 连接车机热点
+   adb install -r -d app-debug.apk
+   ```
+
+3. **投屏启动与广播调试**：
+   ```bash
+   # 启动投屏引擎
+   adb shell am start -n com.uestcit.jimu.dimcast/.MainActivity
+
+   # 发送模拟车速广播
+   adb shell am broadcast -a com.uestcit.jimu.dimcast.ACTION_SIM_UPDATE --ef speed 88.5 --es gear "D"
+   ```
+
+---
+
+## 八、开源许可协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE) 协议开源。
+欢迎社区开发者共同参与领克座舱开放生态建设！

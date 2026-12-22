@@ -1,0 +1,121 @@
+package com.uestcit.jimu.dimcast.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.uestcit.jimu.dimcast.mode.DimMode;
+
+public final class DimPreferences {
+    private static final String PREF_NAME = "dimcast_prefs";
+    private static final String KEY_MODE = "user_mode";
+    private static final String KEY_THEME_ID = "theme_id";
+    private static final String KEY_IDLE_FALLBACK_THEME = "idle_fallback_theme";
+    private static final String KEY_OFFSET_X = "offset_x";
+    private static final String KEY_OFFSET_Y = "offset_y";
+    private static final String KEY_FONT_SCALE = "font_scale";
+    private static final String KEY_NIGHT_DIM = "night_dim_factor";
+    private static final String KEY_PILL_ALPHA = "pill_alpha";
+    private static final String KEY_CALIBRATOR = "show_calibrator";
+    private static final String KEY_QUICK_BALL = "show_quick_ball";
+
+    public static final DimMode DEFAULT_USER_MODE = DimMode.MAP_OVERLAY;
+    public static final String DEFAULT_THEME_ID = "default_minimal";
+    public static final boolean DEFAULT_IDLE_FALLBACK_THEME = false;
+    public static final int DEFAULT_OFFSET_X = 0;
+    public static final int DEFAULT_OFFSET_Y = 0;
+    public static final float DEFAULT_FONT_SCALE = 1.0f;
+    public static final float DEFAULT_NIGHT_DIM = 0.58f;
+    public static final float DEFAULT_PILL_ALPHA = 0.90f;
+    public static final boolean DEFAULT_SHOW_CALIBRATOR = false;
+    public static final boolean DEFAULT_SHOW_QUICK_BALL = false;
+
+    private final SharedPreferences prefs;
+
+    public DimPreferences(Context context) {
+        this.prefs = context.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+    }
+
+    public DimMode getUserMode() {
+        return DimMode.fromName(prefs.getString(KEY_MODE, DEFAULT_USER_MODE.name()), DEFAULT_USER_MODE);
+    }
+
+    public void setUserMode(DimMode mode) {
+        prefs.edit().putString(KEY_MODE, (mode == null ? DEFAULT_USER_MODE : mode).name()).apply();
+    }
+
+    public String getThemeId() {
+        return prefs.getString(KEY_THEME_ID, DEFAULT_THEME_ID);
+    }
+
+    public void setThemeId(String id) {
+        prefs.edit().putString(KEY_THEME_ID, id == null || id.isEmpty() ? DEFAULT_THEME_ID : id).apply();
+    }
+
+    /**
+     * When Amap is not presenting in {@code MAP_ONLY} / {@code MAP_OVERLAY}:
+     * {@code false} keeps OEM cluster default; {@code true} falls back to active {@link #getThemeId()}.
+     */
+    public boolean isIdleFallbackToTheme() {
+        return prefs.getBoolean(KEY_IDLE_FALLBACK_THEME, DEFAULT_IDLE_FALLBACK_THEME);
+    }
+
+    public void setIdleFallbackToTheme(boolean fallbackToTheme) {
+        prefs.edit().putBoolean(KEY_IDLE_FALLBACK_THEME, fallbackToTheme).apply();
+    }
+
+    public int getOffsetX() { return prefs.getInt(KEY_OFFSET_X, DEFAULT_OFFSET_X); }
+    public void setOffsetX(int v) { prefs.edit().putInt(KEY_OFFSET_X, clamp(v, -200, 200)).apply(); }
+
+    public int getOffsetY() { return prefs.getInt(KEY_OFFSET_Y, DEFAULT_OFFSET_Y); }
+    public void setOffsetY(int v) { prefs.edit().putInt(KEY_OFFSET_Y, clamp(v, -200, 200)).apply(); }
+
+    public float getFontScale() { return prefs.getFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE); }
+    public void setFontScale(float v) { prefs.edit().putFloat(KEY_FONT_SCALE, clampF(v, 0.75f, 1.4f)).apply(); }
+
+    public float getNightDimFactor() { return prefs.getFloat(KEY_NIGHT_DIM, DEFAULT_NIGHT_DIM); }
+    public void setNightDimFactor(float v) { prefs.edit().putFloat(KEY_NIGHT_DIM, clampF(v, 0.30f, 1.0f)).apply(); }
+
+    public float getPillAlpha() { return prefs.getFloat(KEY_PILL_ALPHA, DEFAULT_PILL_ALPHA); }
+    public void setPillAlpha(float v) { prefs.edit().putFloat(KEY_PILL_ALPHA, clampF(v, 0.35f, 1.0f)).apply(); }
+
+    public boolean isShowCalibrator() { return prefs.getBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR); }
+    public void setShowCalibrator(boolean v) { prefs.edit().putBoolean(KEY_CALIBRATOR, v).apply(); }
+
+    public boolean isShowQuickBall() { return prefs.getBoolean(KEY_QUICK_BALL, DEFAULT_SHOW_QUICK_BALL); }
+    public void setShowQuickBall(boolean v) { prefs.edit().putBoolean(KEY_QUICK_BALL, v).apply(); }
+
+    /** Resets only layout fine-tune parameters and calibrator overlay, preserving mode and active theme. */
+    public void resetTuning() {
+        prefs.edit()
+                .putInt(KEY_OFFSET_X, DEFAULT_OFFSET_X)
+                .putInt(KEY_OFFSET_Y, DEFAULT_OFFSET_Y)
+                .putFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE)
+                .putFloat(KEY_NIGHT_DIM, DEFAULT_NIGHT_DIM)
+                .putFloat(KEY_PILL_ALPHA, DEFAULT_PILL_ALPHA)
+                .putBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR)
+                .apply();
+    }
+
+    /** Restores every preference to factory default (imported theme files on disk are preserved). */
+    public void resetAll() {
+        prefs.edit()
+                .putString(KEY_MODE, DEFAULT_USER_MODE.name())
+                .putString(KEY_THEME_ID, DEFAULT_THEME_ID)
+                .putBoolean(KEY_IDLE_FALLBACK_THEME, DEFAULT_IDLE_FALLBACK_THEME)
+                .putInt(KEY_OFFSET_X, DEFAULT_OFFSET_X)
+                .putInt(KEY_OFFSET_Y, DEFAULT_OFFSET_Y)
+                .putFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE)
+                .putFloat(KEY_NIGHT_DIM, DEFAULT_NIGHT_DIM)
+                .putFloat(KEY_PILL_ALPHA, DEFAULT_PILL_ALPHA)
+                .putBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR)
+                .putBoolean(KEY_QUICK_BALL, DEFAULT_SHOW_QUICK_BALL)
+                .apply();
+    }
+
+    public static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    public static float clampF(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+}

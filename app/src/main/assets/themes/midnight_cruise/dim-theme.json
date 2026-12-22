@@ -1,0 +1,133 @@
+{
+  "schema": "dim-theme/v1",
+  "id": "midnight_cruise",
+  "name": "简约夜航",
+  "author": "Jimu",
+  "version": "1.0.0",
+  "canvas": {
+    "width": 1920,
+    "height": 720
+  },
+  "capabilities": {
+    "supportsTheme": true,
+    "supportsMapOverlay": true
+  },
+  "tokens": {
+    "day": {
+      "bgTop": "#0B1018",
+      "bgBottom": "#06080D",
+      "accent": "#F59E0B",
+      "text": "#FDE68A",
+      "muted": "#9CA3AF",
+      "pillBg": "#CC090D14",
+      "pillBorder": "#55F59E0B"
+    },
+    "night": {
+      "bgTop": "#05070C",
+      "bgBottom": "#030407",
+      "accent": "#D97706",
+      "text": "#E5CFA0",
+      "muted": "#6B7280",
+      "pillBg": "#E005070C",
+      "pillBorder": "#44D97706"
+    }
+  },
+  "themeMode": {
+    "background": {
+      "type": "gradient",
+      "topColor": "$bgTop",
+      "bottomColor": "$bgBottom",
+      "accentGlow": "$accent"
+    },
+    "layers": [
+      {
+        "id": "clock",
+        "type": "clock",
+        "x": 660,
+        "y": 318,
+        "w": 600,
+        "h": 108,
+        "format": "HH:mm",
+        "color": "$text",
+        "size": 102,
+        "align": "center"
+      },
+      {
+        "id": "sub_meta",
+        "type": "text",
+        "bind": "续航 {{vehicle.rangeKm}} km · 车外 {{vehicle.tempAmbient}}℃",
+        "x": 660,
+        "y": 444,
+        "w": 600,
+        "h": 34,
+        "size": 22,
+        "color": "$muted",
+        "align": "center"
+      },
+      {
+        "id": "night_eq",
+        "type": "spectrum",
+        "x": 840,
+        "y": 486,
+        "w": 240,
+        "h": 28,
+        "color": "#22FFFFFF",
+        "highlightColor": "$accent",
+        "when": {
+          "musicActive": true
+        }
+      },
+      {
+        "id": "lyric_line",
+        "type": "lyric",
+        "x": 520,
+        "y": 526,
+        "w": 880,
+        "h": 52,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 1,
+        "radius": 26,
+        "size": 26,
+        "showTitleWhenNoLyric": true,
+        "color": "$text",
+        "highlightColor": "$accent",
+        "align": "center",
+        "when": {
+          "musicActive": true
+        }
+      }
+    ]
+  },
+  "mapOverlayMode": {
+    "layers": [
+      {
+        "id": "nav_lyric_pill",
+        "type": "lyric",
+        "x": 520,
+        "y": 564,
+        "w": 760,
+        "h": 50,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 2,
+        "radius": 25,
+        "size": 26,
+        "lines": 1,
+        "showTitleWhenNoLyric": true,
+        "color": "$text",
+        "highlightColor": "$accent",
+        "align": "center",
+        "when": {
+          "musicActive": true
+        },
+        "adjustWhen": {
+          "crossView": {
+            "x": 510,
+            "w": 750
+          }
+        }
+      }
+    ]
+  }
+}

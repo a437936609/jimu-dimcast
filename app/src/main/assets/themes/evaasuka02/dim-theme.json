@@ -1,0 +1,123 @@
+{
+  "schema": "dim-theme/v1",
+  "id": "evaasuka02",
+  "name": "明日香 HUD",
+  "author": "Jimu",
+  "version": "1.0.0",
+  "canvas": { "width": 1920, "height": 720 },
+  "capabilities": {
+    "supportsTheme": true,
+    "supportsMapOverlay": true
+  },
+  "tokens": {
+    "day": {
+      "accent": "#FF3B30",
+      "secondary": "#FF9F0A",
+      "text": "#FFFFFF",
+      "muted": "#FFD6CC",
+      "pillBg": "#CC180A0C",
+      "pillBorder": "#AAFF3B30"
+    },
+    "night": {
+      "accent": "#E63329",
+      "secondary": "#D97706",
+      "text": "#E8E0DF",
+      "muted": "#CFA49A",
+      "pillBg": "#DD0D0608",
+      "pillBorder": "#88E63329"
+    }
+  },
+  "themeMode": {
+    "background": {
+      "type": "image",
+      "daySrc": "assets/bg_day.jpg",
+      "nightSrc": "assets/bg_night.jpg",
+      "scrimColor": "#26000000"
+    },
+    "layers": [
+      {
+        "id": "hud_top_rule",
+        "type": "svg_path",
+        "pathData": "M 470 308 L 560 308 L 590 294 L 1330 294 L 1360 308 L 1450 308",
+        "strokeColor": "$accent",
+        "strokeWidth": 3,
+        "alpha": 0.9
+      },
+      {
+        "id": "hud_unit_tag",
+        "type": "text",
+        "bind": "UNIT-02 // {{vehicle.driveModeLabel}}",
+        "x": 1350, "y": 324, "w": 290, "h": 34,
+        "size": 20,
+        "color": "$secondary",
+        "align": "right"
+      },
+      {
+        "id": "clock",
+        "type": "clock",
+        "x": 700, "y": 322, "w": 520, "h": 112,
+        "format": "HH:mm",
+        "color": "$text",
+        "size": 102,
+        "align": "center",
+        "when": { "navigating": false }
+      },
+      {
+        "id": "date_line",
+        "type": "clock",
+        "x": 700, "y": 432, "w": 520, "h": 32,
+        "format": "yyyy.MM.dd  EEEE",
+        "color": "$muted",
+        "size": 22,
+        "align": "center",
+        "when": { "navigating": false }
+      },
+      {
+        "id": "now_playing",
+        "type": "group",
+        "x": 520, "y": 484, "w": 880, "h": 104,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 2,
+        "radius": 18,
+        "when": { "musicActive": true },
+        "children": [
+          { "id": "cover", "type": "cover_art", "x": 14, "y": 14, "w": 76, "h": 76, "radius": 14, "spinWhenPlaying": false },
+          { "id": "title", "type": "text", "bind": "{{music.title}} · {{music.artist}}", "x": 110, "y": 16, "w": 740, "h": 30, "size": 22, "color": "$secondary", "align": "left" },
+          { "id": "lyric", "type": "lyric", "x": 110, "y": 50, "w": 740, "h": 40, "size": 28, "lines": 1, "showTitleWhenNoLyric": true, "color": "$text", "highlightColor": "$accent", "align": "left" }
+        ]
+      },
+      {
+        "id": "hud_bottom_rule",
+        "type": "svg_path",
+        "pathData": "M 520 598 L 1400 598",
+        "strokeColor": "$secondary",
+        "strokeWidth": 2,
+        "alpha": 0.65
+      }
+    ]
+  },
+  "mapOverlayMode": {
+    "layers": [
+      {
+        "id": "nav_lyric_pill",
+        "type": "lyric",
+        "x": 520, "y": 564, "w": 760, "h": 50,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 2,
+        "radius": 25,
+        "size": 26,
+        "lines": 1,
+        "showTitleWhenNoLyric": true,
+        "color": "$text",
+        "highlightColor": "$accent",
+        "align": "center",
+        "when": { "musicActive": true },
+        "adjustWhen": {
+          "crossView": { "x": 510, "w": 750 }
+        }
+      }
+    ]
+  }
+}

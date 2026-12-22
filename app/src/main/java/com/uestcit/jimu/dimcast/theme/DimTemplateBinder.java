@@ -1,0 +1,413 @@
+package com.uestcit.jimu.dimcast.theme;
+
+import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Evaluates {@code when} conditions and resolves {@code {{token.path}}} bindings safely.
+ */
+public final class DimTemplateBinder {
+    private static final Pattern TOKEN_PATTERN = Pattern.compile("\\{\\{\\s*([a-zA-Z0-9_.]+)\\s*\\}\\}");
+
+    private DimTemplateBinder() {}
+
+    public static boolean matches(DimThemeModel.ConditionSpec when, DimDataSnapshot snap) {
+        if (when == null || when.isEmpty() || snap == null) {
+            return true;
+        }
+        if (when.musicActive != null && when.musicActive.booleanValue() != snap.musicActive) {
+            return false;
+        }
+        if (when.playing != null && when.playing.booleanValue() != snap.playing) {
+            return false;
+        }
+        if (when.navigating != null && when.navigating.booleanValue() != snap.navigating) {
+            return false;
+        }
+        if (when.cruising != null && when.cruising.booleanValue() != snap.cruising) {
+            return false;
+        }
+        if (when.crossView != null && when.crossView.booleanValue() != snap.crossViewShowing) {
+            return false;
+        }
+        if (when.nightMode != null && when.nightMode.booleanValue() != snap.nightMode) {
+            return false;
+        }
+        if (!when.gearEquals.isEmpty() && !matchesTokenList(when.gearEquals, snap.gear)) {
+            return false;
+        }
+        if (when.doorOpen != null && when.doorOpen.booleanValue() != snap.doorOpen) {
+            return false;
+        }
+        if (when.windowOpen != null && when.windowOpen.booleanValue() != snap.windowOpen) {
+            return false;
+        }
+        if (when.tireAlert != null && when.tireAlert.booleanValue() != (snap.tireWarnLevel >= 1)) {
+            return false;
+        }
+        if (when.hasCamera != null && when.hasCamera.booleanValue() != (snap.naviCameraDistM > 0)) {
+            return false;
+        }
+        if (!when.driveModeEquals.isEmpty()
+                && !matchesTokenList(when.driveModeEquals, snap.driveModeLabel)
+                && !matchesTokenList(when.driveModeEquals, snap.driveMode)) {
+            return false;
+        }
+        if (when.beltUnbuckled != null && when.beltUnbuckled.booleanValue() != snap.beltUnbuckled) {
+            return false;
+        }
+        if (when.charging != null && when.charging.booleanValue() != snap.chargeConnected) {
+            return false;
+        }
+        if (when.warnActive != null && when.warnActive.booleanValue() != snap.warnActive) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesTokenList(String csv, String actual) {
+        if (csv == null || csv.isEmpty() || actual == null || actual.isEmpty()) return false;
+        for (String part : csv.split(",")) {
+            if (part.trim().equalsIgnoreCase(actual.trim())) return true;
+        }
+        return false;
+    }
+
+    public static String bind(String template, DimDataSnapshot snap) {
+        if (template == null || template.isEmpty() || snap == null) {
+            return "";
+        }
+        if (template.indexOf("{{") < 0) {
+            return template;
+        }
+        Matcher m = TOKEN_PATTERN.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String key = m.group(1);
+            String replacement = lookup(key, snap);
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(sb);
+        // Clean empty segments and dangling separators when telemetry/artist tokens resolve blank
+        return cleanRenderedText(sb.toString());
+    }
+
+    static String cleanRenderedText(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        // Remove orphaned unit fragments left by empty tokens (e.g. "· 档 ·", "车外 ℃")
+        s = s.replaceAll("(^|[·\\-/|]\\s*)档(\\s*($|[·\\-/|]))", "$1$3");
+        s = s.replaceAll("车外\\s*℃", "");
+        s = s.replaceAll("车内\\s*℃", "");
+        s = s.replaceAll("续航\\s*km", "");
+        // Collapse repeated middle separators and whitespace
+        s = s.replaceAll("\\s*//\\s*(?=//)", " ");
+        s = s.replaceAll("([·\\-|]\\s*){2,}", "$1");
+        s = s.trim();
+        boolean changed = true;
+        while (changed && !s.isEmpty()) {
+            changed = false;
+            for (String tok : new String[]{"//", "·", "-", "|", ","}) {
+                if (s.startsWith(tok)) {
+                    s = s.substring(tok.length()).trim();
+                    changed = true;
+                }
+                if (s.endsWith(tok)) {
+                    s = s.substring(0, s.length() - tok.length()).trim();
+                    changed = true;
+                }
+            }
+        }
+        return s.replaceAll("\\s{2,}", " ").trim();
+    }
+
+    public static float bindFloat(String key, DimDataSnapshot snap, float fallback) {
+        if (key == null || key.isEmpty() || snap == null) {
+            return fallback;
+        }
+        String k = key.trim();
+        if (k.startsWith("{{") && k.endsWith("}}")) {
+            k = k.substring(2, k.length() - 2).trim();
+        }
+        switch (k) {
+            case "music.progressPct":
+                return snap.progressPercent();
+            case "lyric.progressPct":
+                return snap.lyricLineProgress * 100f;
+            case "vehicle.speed":
+                return snap.speedKmh;
+            case "vehicle.rpm":
+                return validOr(snap.rpm, fallback);
+            case "vehicle.fuelPct":
+                return validOr(snap.fuelPct, fallback);
+            case "vehicle.evPct":
+                return validOr(snap.evPct, fallback);
+            case "vehicle.rangeKm":
+                return validOr(snap.rangeKm, fallback);
+            case "vehicle.odometerKm":
+                return validOr(snap.odometerKm, fallback);
+            case "vehicle.tempAmbient":
+                return validOr(snap.tempAmbientC, fallback);
+            case "vehicle.tempIndoor":
+                return validOr(snap.tempIndoorC, fallback);
+            case "vehicle.coolantTemp":
+                return validOr(snap.coolantTempC, fallback);
+            case "vehicle.tireFL":
+                return validOr(snap.tireFLKpa, fallback);
+            case "vehicle.tireFR":
+                return validOr(snap.tireFRKpa, fallback);
+            case "vehicle.tireRL":
+                return validOr(snap.tireRLKpa, fallback);
+            case "vehicle.tireRR":
+                return validOr(snap.tireRRKpa, fallback);
+            case "vehicle.aqiAmbient":
+                return validOr(snap.aqiAmbient, fallback);
+            case "vehicle.aqiIndoor":
+                return validOr(snap.aqiIndoor, fallback);
+            case "vehicle.hvacFan":
+                return snap.hvacFan >= 0 ? snap.hvacFan : fallback;
+            case "vehicle.hvacTempDriver":
+                return validOr(snap.hvacTempDriver, fallback);
+            case "vehicle.hvacTempPass":
+                return validOr(snap.hvacTempPass, fallback);
+            case "vehicle.winFL":
+                return validOr(snap.winFL, fallback);
+            case "vehicle.winFR":
+                return validOr(snap.winFR, fallback);
+            case "vehicle.winRL":
+                return validOr(snap.winRL, fallback);
+            case "vehicle.winRR":
+                return validOr(snap.winRR, fallback);
+            case "vehicle.rangeFuelKm":
+                return validOr(snap.rangeFuelKm, fallback);
+            case "vehicle.rangeEvKm":
+                return validOr(snap.rangeEvKm, fallback);
+            case "vehicle.avgFuel":
+                return validOr(snap.avgFuel, fallback);
+            case "vehicle.avgEle":
+                return validOr(snap.avgEle, fallback);
+            case "vehicle.avgFeedback":
+                return validOr(snap.avgFeedback, fallback);
+            case "vehicle.tripFuel":
+                return validOr(snap.tripFuel, fallback);
+            case "vehicle.tripEle":
+                return validOr(snap.tripEle, fallback);
+            case "vehicle.tripDistKm":
+                return validOr(snap.tripDistKm, fallback);
+            case "vehicle.tripDistDayKm":
+                return validOr(snap.tripDistDayKm, fallback);
+            case "vehicle.tripElePct":
+                return validOr(snap.tripElePct, fallback);
+            case "vehicle.oilTemp":
+                return validOr(snap.oilTempC, fallback);
+            case "vehicle.chargeRate":
+                return validOr(snap.chargeRate, fallback);
+            case "vehicle.pm25Ambient":
+                return validOr(snap.pm25Ambient, fallback);
+            case "vehicle.pm25Indoor":
+                return validOr(snap.pm25Indoor, fallback);
+            case "vehicle.co2Indoor":
+                return validOr(snap.co2Indoor, fallback);
+            case "vehicle.rain":
+                return validOr(snap.rain, fallback);
+            case "vehicle.acceleratorPct":
+                return validOr(snap.acceleratorPct, fallback);
+            case "vehicle.brakePct":
+                return validOr(snap.brakePct, fallback);
+            case "vehicle.steeringAngle":
+                return validOr(snap.steeringAngle, fallback);
+            case "vehicle.accel":
+                return validOr(snap.accelMps2, fallback);
+            case "navi.nextTurnDistM":
+                return snap.naviNextTurnDistM;
+            case "navi.remainDistM":
+                return snap.naviRemainDistM;
+            case "navi.remainTimeSec":
+                return snap.naviRemainTimeSec;
+            case "navi.cameraDistM":
+                return snap.naviCameraDistM;
+            case "navi.cameraSpeed":
+                return snap.naviCameraSpeed;
+            case "navi.sapaDistM":
+                return snap.naviSapaDistM;
+            default:
+                try {
+                    return Float.parseFloat(lookup(k, snap));
+                } catch (NumberFormatException ignored) {
+                    return fallback;
+                }
+        }
+    }
+
+    private static float validOr(float v, float fallback) {
+        return Float.isFinite(v) ? v : fallback;
+    }
+
+    private static String lookup(String key, DimDataSnapshot snap) {
+        if (key == null) return "";
+        switch (key) {
+            case "music.title": return snap.title;
+            case "music.artist": return snap.artist;
+            case "music.album": return snap.album;
+            case "music.sourcePkg": return snap.sourcePkg;
+            case "music.progressPct": return String.valueOf(snap.progressPercent());
+            case "lyric.curr": return snap.lyricCurr;
+            case "lyric.prev": return snap.lyricPrev;
+            case "lyric.next": return snap.lyricNext;
+            case "lyric.trans": return snap.lyricTrans;
+            case "navi.roadName": return snap.naviRoadName;
+            case "navi.curRoadName": return snap.naviCurRoadName;
+            case "navi.nextTurnDistM": return snap.naviNextTurnDistM > 0 ? String.valueOf(snap.naviNextTurnDistM) : "";
+            case "navi.nextTurnDistLabel": return formatDist(snap.naviNextTurnDistM);
+            case "navi.remainDistM": return snap.naviRemainDistM > 0 ? String.valueOf(snap.naviRemainDistM) : "";
+            case "navi.remainDistLabel": return formatDist(snap.naviRemainDistM);
+            case "navi.remainTimeSec": return snap.naviRemainTimeSec > 0 ? String.valueOf(snap.naviRemainTimeSec) : "";
+            case "navi.etaLabel": return formatEta(snap.naviRemainTimeSec);
+            case "navi.turnId": return snap.naviTurnId > 0 ? String.valueOf(snap.naviTurnId) : "";
+            case "navi.cameraDistM": return snap.naviCameraDistM > 0 ? String.valueOf(snap.naviCameraDistM) : "";
+            case "navi.cameraSpeed": return snap.naviCameraSpeed > 0 ? String.valueOf(snap.naviCameraSpeed) : "";
+            case "navi.sapaName": return snap.naviSapaName;
+            case "navi.sapaDistM": return snap.naviSapaDistM > 0 ? String.valueOf(snap.naviSapaDistM) : "";
+            case "navi.laneCount": return snap.naviLaneEnabled && snap.naviLaneCount > 0 ? String.valueOf(snap.naviLaneCount) : "";
+            case "vehicle.speed": return String.valueOf(Math.round(snap.speedKmh));
+            case "vehicle.gear": return snap.gear;
+            case "vehicle.driveMode": return snap.driveMode;
+            case "vehicle.driveModeLabel": return snap.driveModeLabel.isEmpty() ? snap.driveMode : snap.driveModeLabel;
+            case "vehicle.rpm": return formatInt(snap.rpm);
+            case "vehicle.fuelPct": return formatInt(snap.fuelPct);
+            case "vehicle.evPct": return formatInt(snap.evPct);
+            case "vehicle.rangeKm": return formatInt(snap.rangeKm);
+            case "vehicle.odometerKm": return formatInt(snap.odometerKm);
+            case "vehicle.tempAmbient": return formatTemp(snap.tempAmbientC);
+            case "vehicle.tempIndoor": return formatTemp(snap.tempIndoorC);
+            case "vehicle.coolantTemp": return formatInt(snap.coolantTempC);
+            case "vehicle.handbrake": return snap.handbrake;
+            case "vehicle.tireFL": return formatInt(snap.tireFLKpa);
+            case "vehicle.tireFR": return formatInt(snap.tireFRKpa);
+            case "vehicle.tireRL": return formatInt(snap.tireRLKpa);
+            case "vehicle.tireRR": return formatInt(snap.tireRRKpa);
+            case "vehicle.tireWarn": return formatTireWarn(snap.tireWarnLevel);
+            case "vehicle.doorOpen": return snap.doorOpen ? "true" : "false";
+            case "vehicle.doorLabel": return snap.doorLabel;
+            case "vehicle.aqiAmbient": return formatInt(snap.aqiAmbient);
+            case "vehicle.aqiIndoor": return formatInt(snap.aqiIndoor);
+            case "vehicle.aqiAmbientLevel": return formatAqiLevel(snap.aqiAmbientLevel);
+            case "vehicle.aqiIndoorLevel": return formatAqiLevel(snap.aqiIndoorLevel);
+            case "vehicle.hvacPower": return snap.hvacPower;
+            case "vehicle.hvacAuto": return snap.hvacAuto;
+            case "vehicle.hvacFan": return snap.hvacFan >= 0 ? String.valueOf(snap.hvacFan) : "";
+            case "vehicle.hvacCirc": return snap.hvacCirc;
+            case "vehicle.hvacTempDriver": return formatTemp(snap.hvacTempDriver);
+            case "vehicle.hvacTempPass": return formatTemp(snap.hvacTempPass);
+            case "vehicle.allLocked": return snap.lockLabel.isEmpty() ? "" : (snap.allLocked ? "true" : "false");
+            case "vehicle.lockLabel": return snap.lockLabel;
+            case "vehicle.winFL": return formatInt(snap.winFL);
+            case "vehicle.winFR": return formatInt(snap.winFR);
+            case "vehicle.winRL": return formatInt(snap.winRL);
+            case "vehicle.winRR": return formatInt(snap.winRR);
+            case "vehicle.windowOpen": return snap.windowOpen ? "true" : "false";
+            case "vehicle.windowLabel": return snap.windowLabel;
+            case "vehicle.rangeFuelKm": return formatInt(snap.rangeFuelKm);
+            case "vehicle.rangeEvKm": return formatInt(snap.rangeEvKm);
+            case "vehicle.avgFuel": return formatDecimal1(snap.avgFuel);
+            case "vehicle.avgEle": return formatDecimal1(snap.avgEle);
+            case "vehicle.avgFeedback": return formatDecimal1(snap.avgFeedback);
+            case "vehicle.tripFuel": return formatDecimal1(snap.tripFuel);
+            case "vehicle.tripEle": return formatDecimal1(snap.tripEle);
+            case "vehicle.tripDistKm": return formatInt(snap.tripDistKm);
+            case "vehicle.tripDistDayKm": return formatInt(snap.tripDistDayKm);
+            case "vehicle.tripElePct": return formatInt(snap.tripElePct);
+            case "vehicle.oilTemp": return formatTemp(snap.oilTempC);
+            case "vehicle.chargeRate": return formatDecimal1(snap.chargeRate);
+            case "vehicle.chargeConnected": return snap.chargeConnected ? "已连接" : "未连接";
+            case "vehicle.pm25Ambient": return formatInt(snap.pm25Ambient);
+            case "vehicle.pm25Indoor": return formatInt(snap.pm25Indoor);
+            case "vehicle.co2Indoor": return formatInt(snap.co2Indoor);
+            case "vehicle.rain": return formatInt(snap.rain);
+            case "vehicle.acceleratorPct": return formatInt(snap.acceleratorPct);
+            case "vehicle.brakePct": return formatInt(snap.brakePct);
+            case "vehicle.steeringAngle": return formatInt(snap.steeringAngle);
+            case "vehicle.accel": return formatDecimal1(snap.accelMps2);
+            case "vehicle.engineState": return snap.engineState;
+            case "vehicle.ignitionState": return snap.ignitionState;
+            case "vehicle.oilLevel": return snap.oilLevel;
+            case "vehicle.beltDriver": return snap.beltDriver;
+            case "vehicle.beltPassenger": return snap.beltPassenger;
+            case "vehicle.beltUnbuckled": return snap.beltUnbuckled ? "true" : "false";
+            case "vehicle.warnFuelLow": return snap.warnFuelLow ? "报警" : "";
+            case "vehicle.warnEvLow": return snap.warnEvLow ? "报警" : "";
+            case "vehicle.warnOilPressure": return snap.warnOilPressure ? "报警" : "";
+            case "vehicle.warnCoolantHigh": return snap.warnCoolantHigh ? "报警" : "";
+            case "vehicle.warnTransTempHigh": return snap.warnTransTempHigh ? "报警" : "";
+            case "vehicle.warnActive": return snap.warnActive ? "true" : "false";
+            case "time.hhmm": return formatTime("HH:mm", snap.nowWallMs);
+            case "time.date": return formatTime("M月d日 EEEE", snap.nowWallMs);
+            default: return "";
+        }
+    }
+
+    private static String formatInt(float v) {
+        return Float.isFinite(v) ? String.valueOf(Math.round(v)) : "";
+    }
+
+    private static String formatTemp(float v) {
+        if (!Float.isFinite(v)) return "";
+        if (Math.abs(v - Math.round(v)) < 0.05f) {
+            return String.valueOf(Math.round(v));
+        }
+        return String.format(Locale.CHINA, "%.1f", v);
+    }
+
+    private static String formatDecimal1(float v) {
+        if (!Float.isFinite(v)) return "";
+        return String.format(Locale.CHINA, "%.1f", v);
+    }
+
+    private static String formatTireWarn(int level) {
+        switch (level) {
+            case 0: return "正常";
+            case 1: return "轻警示";
+            case 2: return "重警示";
+            case 3: return "传感器故障";
+            default: return "";
+        }
+    }
+
+    private static String formatAqiLevel(int level) {
+        switch (level) {
+            case 1: return "优";
+            case 2: return "良";
+            case 3: return "轻度";
+            case 4: return "中度";
+            case 5: return "重度";
+            case 6: return "严重";
+            default: return "";
+        }
+    }
+
+    private static String formatDist(int meters) {
+        if (meters <= 0) return "";
+        if (meters < 1000) return meters + " m";
+        return String.format(Locale.CHINA, "%.1f km", meters / 1000f);
+    }
+
+    private static String formatEta(int seconds) {
+        if (seconds <= 0) return "";
+        int mins = Math.max(1, Math.round(seconds / 60f));
+        if (mins < 60) return mins + " 分钟";
+        return (mins / 60) + " 小时 " + (mins % 60) + " 分";
+    }
+
+    public static String formatTime(String pattern, long wallMs) {
+        String safePat = (pattern == null || pattern.trim().isEmpty()) ? "HH:mm" : pattern.trim();
+        try {
+            return new SimpleDateFormat(safePat, Locale.CHINA).format(new Date(wallMs));
+        } catch (Throwable ignored) {
+            return new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date(wallMs));
+        }
+    }
+}

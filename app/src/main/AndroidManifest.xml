@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  积木仪表投屏与开放式主题引擎（com.uestcit.jimu.dimcast）
+  - 平台签（platform.jks）+ 普通应用 UID（严禁 sharedUserId="android.uid.system"）
+  - 无 INTERNET 权限；仅在 Display 1（DIM HDMI 副屏）叠加原生 Canvas 场景
+  - 歌词走通用标准协议：ecarx.xsf.mediacenter.lrc.* 与 Android MediaSession/NotificationListenerService
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sharedUserId="android.uid.system">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="ecarx.launcher3.permission.RECEIVE_LAUNCH_BROADCASTS" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.cevt.dimsupportservice.permission.DIM_MESSAGING" />
+    <uses-permission android:name="android.car.permission.CAR_VENDOR_EXTENSION" />
+    <!-- VHAL fallbacks: INFO/POWERTRAIN/EXTERIOR=normal; ENERGY/SPEED=dangerous;
+         ENGINE_DETAILED/TIRES=signature|privileged（平台签可拿；缺则转速/机油温/胎压 VHAL 抛权限异常） -->
+    <uses-permission android:name="android.car.permission.CAR_INFO" />
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY" />
+    <uses-permission android:name="android.car.permission.CAR_SPEED" />
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_ENVIRONMENT" />
+    <uses-permission android:name="android.car.permission.CAR_ENGINE_DETAILED" />
+    <uses-permission android:name="android.car.permission.CAR_TIRES" />
+    <uses-permission android:name="ecarx.oem.permission.OPENAPI_MEDIACENTER_PERMISSION" />
+    <uses-permission android:name="ecarx.oem.permission.OPENAPI_NAVI_PERMISSION" />
+
+    <application
+        android:name=".DimCastApp"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_dimcast"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.DimCast">
+
+        <uses-library
+            android:name="android.car"
+            android:required="false" />
+
+        <activity
+            android:name=".ui.DimCastSettingsActivity"
+            android:configChanges="orientation|screenLayout|screenSize|uiMode"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".service.DimCastService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="ecarx.oem.permission.OPENAPI_NAVI_PERMISSION" />
+
+        <!-- 通用标准 Android MediaSession + 媒体通知歌词监听 -->
+        <service
+            android:name=".bridge.DimMediaListenerService"
+            android:exported="true"
+            android:label="@string/media_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- 标准歌词广播协议接收端（动态发现，零硬编码播放器包名） -->
+        <receiver
+            android:name=".bridge.DimLyricReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="ecarx.oem.permission.OPENAPI_MEDIACENTER_PERMISSION">
+            <intent-filter>
+                <action android:name="ecarx.xsf.mediacenter.lrc.UPDATE" />
+                <action android:name="ecarx.xsf.mediacenter.lrc.DOC" />
+                <action android:name="ecarx.xsf.mediacenter.lrc.SYNC" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 传统 Android 音乐广播兜底 -->
+        <receiver
+            android:name=".bridge.DimLegacyMediaReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.music.metachanged" />
+                <action android:name="com.android.music.playstatechanged" />
+                <action android:name="com.android.music.playbackcomplete" />
+                <action android:name="com.android.music.queuechanged" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 导航状态广播改由 DimCastService 动态注册接收（Android 9 拦截静态接收器接收隐式 dim.STATE） -->
+
+        <!-- 外部控制入口（供 jimu.autotask / 快捷方式 / 系统工具切换四态与主题） -->
+        <receiver
+            android:name=".service.DimControlReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="ecarx.oem.permission.OPENAPI_MEDIACENTER_PERMISSION">
+            <intent-filter>
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_MODE" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_THEME" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_DELETE_THEME" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_IDLE_FALLBACK" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_OVERLAY_THEME" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_IDLE_THEME" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_TOGGLE_YIELD" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_RELOAD_THEMES" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_SYNC_XTZ_DIM" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_QUERY_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.DimBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.ecarx.intent.action.EAS_LAUNCH_BAT_3RD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.POWER_ON" />
+                <action android:name="ecarx.intent.action.carsignal.AVNOFF_OFF" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,610 @@
+{
+  "schema_version": "3.0",
+  "title": "仪表屏布局参考：全幅底图 + 原车叠加组件",
+  "coordinate_system": {
+    "width": 1920,
+    "height": 720,
+    "origin": "top-left",
+    "x_direction": "right",
+    "y_direction": "down",
+    "major_grid_step": [
+      120,
+      90
+    ],
+    "basis": "inferred logical rendering grid from the provided photographs; physical panel/native scan-out resolution not independently verified",
+    "not_1280x720": true
+  },
+  "sources": [
+    "IMG_9846.jpeg",
+    "IMG_1913.jpeg"
+  ],
+  "method": "major-grid cross localization and planar homography; screen/shape boundaries visually traced from both rectified photographs",
+  "provenance": {
+    "geometry": "retained from the previous two-photo grid calibration; no new claim of OEM precision",
+    "opacity_classification": "photo inspection plus user clarification: top/bottom contain opaque backgrounds; other envelopes are not fully blocked",
+    "exact_oem_alpha_recovered": false
+  },
+  "rendering_policy": {
+    "canvas": [
+      1920,
+      720
+    ],
+    "background": "draw continuously across the full logical canvas",
+    "visible_region": "visible_area_mask.png",
+    "visible_mask_use": "physical-visibility reference or optional screenshot/simulator clipping; do not shrink the rendering viewport to an inner rectangle",
+    "reserve_safe_rectangle": false,
+    "automatic_component_padding": 0,
+    "subtract_overlay_regions_from_background": false,
+    "opaque_mask_usage": "diagnostic/reference only; do not need to punch holes in the base image",
+    "important_foreground": "optional per-element placement adjustment, no blanket excluded component boxes",
+    "on_real_cluster": "OEM UI is already composited by the system; do not draw these annotation assets as production HUD artwork"
+  },
+  "limitations": [
+    "Only the two photographed states are covered; warnings, menus and navigation content can change.",
+    "Geometry and large opaque-background boundaries are photo-based estimates, not OEM layouts.",
+    "Neither the overlay-regions mask nor the annotation opacity represents measured per-pixel UI alpha.",
+    "Text, icons, tachometer marks and highlights may be opaque inside otherwise transparent overlay envelopes.",
+    "No touch hit regions, Android insets or CarPlay safe-area contract are established.",
+    "The estimated 10–15 logical-pixel geometric uncertainty is not a mandatory layout margin."
+  ],
+  "visible_outline": {
+    "svg_path": "M 17 280 C 14 236 22 214 48 194 C 90 156 225 106 402 42 C 473 14 545 7 620 6 C 820 0 1170 0 1325 9 C 1415 15 1465 33 1520 53 C 1675 105 1820 151 1868 195 C 1895 219 1906 246 1905 292 C 1903 376 1895 505 1876 568 C 1870 594 1854 609 1825 632 C 1767 677 1722 702 1670 707 C 1460 716 475 716 275 707 C 221 705 186 693 143 667 C 100 641 63 609 52 583 C 30 531 18 375 17 280 Z",
+    "polygon_approximation": [
+      [
+        18,
+        239
+      ],
+      [
+        18,
+        333
+      ],
+      [
+        25,
+        435
+      ],
+      [
+        37,
+        527
+      ],
+      [
+        51,
+        581
+      ],
+      [
+        67,
+        606
+      ],
+      [
+        89,
+        628
+      ],
+      [
+        137,
+        663
+      ],
+      [
+        189,
+        690
+      ],
+      [
+        244,
+        704
+      ],
+      [
+        421,
+        710
+      ],
+      [
+        808,
+        713
+      ],
+      [
+        1443,
+        711
+      ],
+      [
+        1681,
+        705
+      ],
+      [
+        1722,
+        694
+      ],
+      [
+        1763,
+        674
+      ],
+      [
+        1816,
+        638
+      ],
+      [
+        1859,
+        600
+      ],
+      [
+        1874,
+        573
+      ],
+      [
+        1890,
+        494
+      ],
+      [
+        1901,
+        375
+      ],
+      [
+        1904,
+        271
+      ],
+      [
+        1894,
+        229
+      ],
+      [
+        1883,
+        211
+      ],
+      [
+        1868,
+        195
+      ],
+      [
+        1842,
+        176
+      ],
+      [
+        1802,
+        155
+      ],
+      [
+        1719,
+        121
+      ],
+      [
+        1466,
+        34
+      ],
+      [
+        1412,
+        20
+      ],
+      [
+        1370,
+        13
+      ],
+      [
+        1294,
+        7
+      ],
+      [
+        1154,
+        3
+      ],
+      [
+        811,
+        2
+      ],
+      [
+        598,
+        6
+      ],
+      [
+        499,
+        15
+      ],
+      [
+        456,
+        24
+      ],
+      [
+        411,
+        38
+      ],
+      [
+        230,
+        105
+      ],
+      [
+        124,
+        149
+      ],
+      [
+        72,
+        176
+      ],
+      [
+        41,
+        199
+      ],
+      [
+        25,
+        219
+      ]
+    ],
+    "error_estimate_logical_pixels": 15
+  },
+  "components": [
+    {
+      "id": "A",
+      "name": "顶部状态区",
+      "bbox": [
+        402,
+        2,
+        1118,
+        106
+      ],
+      "shape": "curved_path",
+      "svg_path": "M 402 42 C 473 14 545 7 620 6 C 820 0 1170 0 1325 9 C 1415 15 1465 33 1520 53 C 1458 90 1411 108 1356 108 L 554 104 C 500 103 468 82 402 42 Z",
+      "notes": "与外轮廓共用上边；下边两端内收，不是独立胶囊。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.209375,
+        0.002778,
+        0.582292,
+        0.147222
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "opaque_background_estimate",
+      "underlay_visibility": "continuous opaque background estimated from photo and user confirmation; boundary not pixel-exact"
+    },
+    {
+      "id": "B",
+      "name": "转速条及刻度",
+      "bbox": [
+        675,
+        104,
+        665,
+        55
+      ],
+      "shape": "rectangle",
+      "notes": "包括刻度数字和右侧 ×1000 r/min，不能仅计入彩色横线。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.351562,
+        0.144444,
+        0.346354,
+        0.076389
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "glyph_overlay_envelope",
+      "underlay_visibility": "transparent between ticks, text and icons; glyphs themselves locally obscure the underlay"
+    },
+    {
+      "id": "C",
+      "name": "导航提示卡片",
+      "bbox": [
+        735,
+        164,
+        445,
+        109
+      ],
+      "shape": "rounded_rectangle",
+      "corner_radius_estimate": 5,
+      "notes": "导航内容随状态变化；范围仅用于标注半透明卡片，不扣除底图。无红绿灯和读秒。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.382812,
+        0.227778,
+        0.231771,
+        0.151389
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "translucent_or_mixed_overlay_envelope",
+      "underlay_visibility": "underlay remains visible through transparent/translucent portions; text/icons/highlights may be opaque"
+    },
+    {
+      "id": "D",
+      "name": "车速及单位",
+      "bbox": [
+        299,
+        181,
+        66,
+        117
+      ],
+      "shape": "text_envelope",
+      "notes": "只含数字与 km/h，不添加额外灰色背景板。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.155729,
+        0.251389,
+        0.034375,
+        0.1625
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "glyph_overlay_envelope",
+      "underlay_visibility": "transparent between ticks, text and icons; glyphs themselves locally obscure the underlay"
+    },
+    {
+      "id": "E",
+      "name": "巡航状态与文字",
+      "bbox": [
+        243,
+        324,
+        179,
+        105
+      ],
+      "shape": "compound_path",
+      "svg_path": "M 243 338 Q 243 333 248 333 L 291 333 L 291 329 Q 291 324 296 324 L 365 324 Q 371 324 371 330 L 371 333 L 416 333 Q 422 333 422 338 L 422 395 Q 422 400 417 400 L 410 400 L 410 429 L 250 429 L 250 400 L 248 400 Q 243 400 243 395 Z",
+      "notes": "三个叠放小卡片与下方文字的联合包络；不是一整块不透明面板。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.126562,
+        0.45,
+        0.093229,
+        0.145833
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "translucent_or_mixed_overlay_envelope",
+      "underlay_visibility": "underlay remains visible through transparent/translucent portions; text/icons/highlights may be opaque"
+    },
+    {
+      "id": "F",
+      "name": "左下车道辅助面板",
+      "bbox": [
+        169,
+        443,
+        325,
+        137
+      ],
+      "shape": "rounded_rectangle",
+      "corner_radius_estimate": 6,
+      "notes": "左下车道辅助半透明面板，两张参考照片中均存在；底图继续绘制。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.088021,
+        0.615278,
+        0.169271,
+        0.190278
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "translucent_or_mixed_overlay_envelope",
+      "underlay_visibility": "underlay remains visible through transparent/translucent portions; text/icons/highlights may be opaque"
+    },
+    {
+      "id": "G",
+      "name": "右侧菜单",
+      "bbox": [
+        1730,
+        247,
+        92,
+        331
+      ],
+      "shape": "compound_path",
+      "svg_path": "M 1735 247 L 1817 247 Q 1822 247 1822 252 L 1822 326 Q 1822 331 1817 331 L 1811 331 L 1811 571 Q 1811 578 1804 578 L 1746 578 Q 1739 578 1739 571 L 1739 331 L 1735 331 Q 1730 331 1730 326 L 1730 252 Q 1730 247 1735 247 Z",
+      "notes": "顶部高亮块宽于下方长条；是组件范围，不等于禁止绘制区域。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.901042,
+        0.343056,
+        0.047917,
+        0.459722
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "translucent_or_mixed_overlay_envelope",
+      "underlay_visibility": "underlay remains visible through transparent/translucent portions; text/icons/highlights may be opaque"
+    },
+    {
+      "id": "H",
+      "name": "底部状态栏",
+      "bbox": [
+        0,
+        620,
+        1920,
+        100
+      ],
+      "shape": "rectangle_clipped_to_visible_outline",
+      "notes": "顶部边界约 y=620，须与异形外轮廓相交；不是悬浮胶囊。顶部/底部遮挡蒙版为估计。",
+      "coordinate_semantics": "[x,y,width,height], right/bottom exclusive",
+      "normalized_bbox": [
+        0.0,
+        0.861111,
+        1.0,
+        0.138889
+      ],
+      "measurement_uncertainty_logical_pixels": {
+        "general_estimate": 10,
+        "curved_or_low_contrast_edge_estimate": 15,
+        "is_required_padding": false,
+        "statistically_validated": false
+      },
+      "must_clip_to_visible_outline": true,
+      "background_draw_under": true,
+      "hard_layout_exclusion": false,
+      "bbox_semantics": "estimated overlay envelope, not a forbidden rectangle, hitbox or per-pixel opacity map",
+      "opacity_alpha_measured": null,
+      "layer_class": "opaque_background_estimate",
+      "underlay_visibility": "continuous opaque background estimated from photo and user confirmation; boundary not pixel-exact"
+    }
+  ],
+  "detail_regions": [
+    {
+      "parent": "A",
+      "name": "时钟",
+      "bbox": [
+        565,
+        46,
+        118,
+        42
+      ]
+    },
+    {
+      "parent": "A",
+      "name": "示宽灯指示",
+      "bbox": [
+        835,
+        48,
+        60,
+        35
+      ]
+    },
+    {
+      "parent": "A",
+      "name": "挡位",
+      "bbox": [
+        940,
+        29,
+        55,
+        61
+      ]
+    },
+    {
+      "parent": "A",
+      "name": "驻车指示",
+      "bbox": [
+        1032,
+        34,
+        52,
+        58
+      ]
+    },
+    {
+      "parent": "A",
+      "name": "环境温度",
+      "bbox": [
+        1280,
+        50,
+        68,
+        39
+      ]
+    },
+    {
+      "parent": "H",
+      "name": "续航与燃油刻度",
+      "bbox": [
+        237,
+        631,
+        258,
+        61
+      ]
+    },
+    {
+      "parent": "H",
+      "name": "安全带与驾驶模式",
+      "bbox": [
+        1263,
+        639,
+        104,
+        58
+      ]
+    },
+    {
+      "parent": "H",
+      "name": "冷却液温度",
+      "bbox": [
+        1425,
+        628,
+        259,
+        64
+      ]
+    }
+  ],
+  "mask_semantics": {
+    "visible_area_mask.png": {
+      "mode": "L",
+      "white": 255,
+      "meaning": "estimated physically visible screen contour; 0 outside"
+    },
+    "visible_area_alpha.png": {
+      "mode": "RGBA",
+      "meaning": "white RGB with estimated screen-visibility alpha; NOT the OEM HUD alpha"
+    },
+    "opaque_background_estimate_mask.png": {
+      "mode": "L",
+      "white": 255,
+      "components": [
+        "A",
+        "H"
+      ],
+      "meaning": "estimated continuous top/bottom opaque backgrounds clipped to visible outline; not all opaque glyphs; NOT a no-draw mask"
+    },
+    "overlay_regions_mask.png": {
+      "mode": "L",
+      "white": 255,
+      "components": [
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G"
+      ],
+      "meaning": "overlay envelopes/compound shapes; areas may contain transparent pixels; NOT opacity, safe area or a no-draw mask"
+    }
+  },
+  "assets": {
+    "instrument_cluster_layout_1920x720.png": "coordinate-accurate annotated diagram, not OEM UI",
+    "instrument_cluster_layout_1920x720.svg": "editable coordinate-accurate annotated diagram with semantic groups",
+    "instrument_cluster_layout_overview.png": "presentation overview with rulers, legend and component bounds; not a 1:1 canvas",
+    "instrument_cluster_annotation_overlay.png": "1920x720 transparent annotation layer only",
+    "instrument_cluster_annotation_overlay.svg": "editable transparent annotation layer only"
+  },
+  "scaling": {
+    "uniform_resize_to_width_1280": "1280×480 (scale 2/3), not 1280×720",
+    "fit_in_1280x720": "uniform scale 2/3; x_new=2*x/3; y_new=2*y/3+120 for centered letterboxing"
+  }
+}

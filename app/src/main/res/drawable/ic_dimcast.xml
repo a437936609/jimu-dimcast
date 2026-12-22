@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep obsidian squircle base with subtle vertical metallic gradient -->
+    <path android:pathData="M28,6 L80,6 Q102,6 102,28 L102,80 Q102,102 80,102 L28,102 Q6,102 6,80 L6,28 Q6,6 28,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="102"
+                android:startX="54"
+                android:startY="6"
+                android:type="linear">
+                <item android:color="#FF152236" android:offset="0" />
+                <item android:color="#FF090E18" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp rim highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,7.5 L80,7.5 Q100.5,7.5 100.5,28 L100.5,80 Q100.5,100.5 80,100.5 L28,100.5 Q7.5,100.5 7.5,80 L7.5,28 Q7.5,7.5 28,7.5 Z"
+        android:strokeColor="#337DD3FC"
+        android:strokeWidth="1.5" />
+    <!-- Lynkco 820A curved instrument cluster glass silhouette -->
+    <path
+        android:fillColor="#1A38BDF8"
+        android:pathData="M18,52 C18,37 31,30 54,30 C77,30 90,37 90,52 C90,68 82,78 66,78 L42,78 C26,78 18,68 18,52 Z"
+        android:strokeColor="#6638BDF8"
+        android:strokeWidth="2" />
+    <!-- Outer dimmed gauge track -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,63 A27,27 0 1,1 80,63"
+        android:strokeColor="#3394A3B8"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5" />
+    <!-- Active cyan-to-sky tachometer arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,63 A27,27 0 0,1 67,38"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="67"
+                android:endY="38"
+                android:startX="28"
+                android:startY="63"
+                android:type="linear">
+                <item android:color="#FF0EA5E9" android:offset="0" />
+                <item android:color="#FF38BDF8" android:offset="0.55" />
+                <item android:color="#FF22D3EE" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Redline performance segment -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M71,41 A27,27 0 0,1 80,63"
+        android:strokeColor="#FFFF5A4E"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5" />
+    <!-- Needle + hub -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,57 L68,42"
+        android:strokeColor="#FFFF6B5E"
+        android:strokeLineCap="round"
+        android:strokeWidth="4" />
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M54,52.5 A4.5,4.5 0 1,1 53.99,52.5 Z" />
+    <!-- Center equalizer / lyric capsule indicator -->
+    <path
+        android:fillColor="#CC0F172A"
+        android:pathData="M35,66 L73,66 A5.5,5.5 0 0,1 73,77 L35,77 A5.5,5.5 0 0,1 35,66 Z"
+        android:strokeColor="#8838BDF8"
+        android:strokeWidth="1.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,72.5 L43,70.5 M48.5,73.5 L48.5,69.5 M54,74 L54,69 M59.5,73 L59.5,70 M65,72.5 L65,70.5"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <!-- Subtle horizon baseline -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,86 L74,86"
+        android:strokeColor="#4438BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2" />
+</vector>

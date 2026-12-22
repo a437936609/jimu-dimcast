@@ -1,0 +1,84 @@
+plugins {
+    id "com.android.application"
+}
+
+def platformStore = file("${rootProject.projectDir}/signing/aosp-platform/platform.jks")
+if (!platformStore.exists()) {
+    platformStore = file("${rootProject.projectDir}/../ota-apks/signing/aosp-platform/platform.jks")
+}
+
+android {
+    namespace "com.uestcit.jimu.dimcast"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.uestcit.jimu.dimcast"
+        minSdk 26
+        targetSdk 28
+        versionCode 146
+        versionName "1.4.6"
+        resourceConfigurations += ["zh", "zh-rCN"]
+    }
+
+    signingConfigs {
+        platform {
+            if (platformStore.exists()) {
+                storeFile platformStore
+                storePassword "android"
+                keyAlias "platform"
+                keyPassword "android"
+                // AGP only enables v2; pack.ps1 / resign-platform.ps1 re-signs v1+v2+v3 with --min-sdk-version 19
+                enableV1Signing false
+                enableV2Signing true
+                enableV3Signing false
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            ndk {
+                abiFilters "arm64-v8a"
+            }
+            if (platformStore.exists()) {
+                signingConfig signingConfigs.platform
+            }
+        }
+        debug {
+            minifyEnabled false
+            ndk {
+                abiFilters "arm64-v8a", "x86_64"
+            }
+            if (platformStore.exists()) {
+                signingConfig signingConfigs.platform
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    androidResources {
+        noCompress "ttf", "otf", "mp4"
+    }
+
+    lint {
+        checkReleaseBuilds false
+        disable "ExpiredTargetSdkVersion", "ProtectedPermissions", "MissingPermission"
+    }
+}
+
+dependencies {
+    compileOnly files("${rootProject.projectDir}/libs/ecarx.adapterapi.jar")
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
+}

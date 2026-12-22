@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Offline validator for Lynkco 820A dim-theme/v1 packages (.dimtheme, .xtz with dim/, or folder)."""
+
+import json
+import os
+import re
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GEOM_PATH = os.path.join(ROOT, "app", "src", "main", "assets", "dim-geometry.json")
+
+MAX_JSON_BYTES = 256 * 1024
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_FONT_BYTES = 4 * 1024 * 1024
+MAX_VIDEO_BYTES = 24 * 1024 * 1024
+ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".mp4"}
+VALID_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
+VALID_TYPES = {
+    "image", "svg_path", "shape", "text", "clock",
+    "cover_art", "lyric", "progress", "vehicle_gauge", "spectrum", "navi_arrow", "group",
+}
+
+
+def load_geometry_zones():
+    if not os.path.isfile(GEOM_PATH):
+        return []
+    with open(GEOM_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    zones = []
+    for z in data.get("components", []):
+        bbox = z.get("bbox")
+        if isinstance(bbox, list) and len(bbox) == 4:
+            zones.append((z.get("id", "?"), z.get("name", ""), bbox[0], bbox[1], bbox[2], bbox[3]))
+    return zones
+
+
+def rects_overlap(ax, ay, aw, ah, bx, by, bw, bh):
+    return aw > 0 and ah > 0 and bw > 0 and bh > 0 and ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
+
+
+def check_safe_rel(path_str):
+    if not path_str:
+        return True
+    p = path_str.replace("\\", "/")
+    if p.startswith("/") or ":" in p or ".." in p:
+        return False
+    return True
+
+
+def check_layers(layers, mode_name, zones, errors, warnings, prefix_assets, depth=0):
+    if depth > 4:
+        errors.append(f"{mode_name}: group nesting exceeds max depth 4")
+        return
+    if not isinstance(layers, list):
+        errors.append(f"{mode_name}.layers must be a list")
+        return
+    if len(layers) > 128:
+        warnings.append(f"{mode_name}.layers count {len(layers)} exceeds engine cap 128")
+    for idx, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            errors.append(f"{mode_name}.layers[{idx}] is not an object")
+            continue
+        lid = layer.get("id", f"layer_{idx}")
+        ltype = layer.get("type", "")
+        if ltype not in VALID_TYPES:
+            errors.append(f"{mode_name}/{lid}: unknown layer type '{ltype}'")
+        src = layer.get("src", "")
+        if src:
+            if not check_safe_rel(src):
+                errors.append(f"{mode_name}/{lid}: unsafe asset path '{src}'")
+            elif src not in prefix_assets:
+                errors.append(f"{mode_name}/{lid}: missing referenced asset '{src}'")
+        if depth == 0 and ltype != "svg_path":
+            lx = int(layer.get("x", 0))
+            ly = int(layer.get("y", 0))
+            lw = int(layer.get("w", 0))
+            lh = int(layer.get("h", 0))
+            if lx < 0 or ly < 0 or lx + lw > 1920 or ly + lh > 720:
+                warnings.append(f"{mode_name}/{lid}: bbox ({lx},{ly},{lw}x{lh}) exceeds 1920x720")
+            for zid, zname, zx, zy, zw, zh in zones:
+                # Ignore zone H soft overlap notice if clear > 4px
+                if rects_overlap(lx, ly, lw, lh, zx, zy, zw, zh):
+                    warnings.append(f"{mode_name}/{lid}: overlaps OEM zone {zid}({zname}) [{zx},{zy},{zw}x{zh}]")
+        if ltype == "group":
+            check_layers(layer.get("children", []), f"{mode_name}/{lid}", zones, errors, warnings, prefix_assets, depth + 1)
+
+
+def validate_path(pkg_path, zones):
+    errors = []
+    warnings = []
+    if not os.path.exists(pkg_path):
+        return [f"Missing path: {pkg_path}"], []
+
+    prefix_assets = {}
+    manifest_bytes = None
+
+    if os.path.isdir(pkg_path):
+        base = pkg_path
+        m1 = os.path.join(base, "dim-theme.json")
+        if not os.path.isfile(m1):
+            base = os.path.join(pkg_path, "dim")
+            m1 = os.path.join(base, "dim-theme.json")
+        if not os.path.isfile(m1):
+            return ["No dim-theme.json found in directory"], []
+        with open(m1, "rb") as f:
+            manifest_bytes = f.read()
+        assets_dir = os.path.join(base, "assets")
+        if os.path.isdir(assets_dir):
+            for dp, _, fns in os.walk(assets_dir):
+                for fn in fns:
+                    full = os.path.join(dp, fn)
+                    rel = os.path.relpath(full, base).replace("\\", "/")
+                    prefix_assets[rel] = os.path.getsize(full)
+    else:
+        with zipfile.ZipFile(pkg_path, "r") as zf:
+            names = [i.filename.replace("\\", "/") for i in zf.infolist() if not i.is_dir()]
+            for n in names:
+                if n.startswith("/") or ".." in n:
+                    errors.append(f"Zip Slip unsafe entry: {n}")
+            manifest_name = None
+            for cand in ("dim-theme.json", "dim/dim-theme.json"):
+                if cand in names:
+                    manifest_name = cand
+                    break
+            if not manifest_name:
+                for n in names:
+                    if n.endswith("/dim/dim-theme.json") or n.endswith("/dim-theme.json"):
+                        manifest_name = n
+                        break
+            if not manifest_name:
+                return ["No dim-theme.json found in archive"], []
+            prefix = manifest_name[: -len("dim-theme.json")]
+            info = zf.getinfo(manifest_name)
+            manifest_bytes = zf.read(info)
+            for zi in zf.infolist():
+                if zi.is_dir():
+                    continue
+                n = zi.filename.replace("\\", "/")
+                if prefix and not n.startswith(prefix):
+                    continue
+                rel = n[len(prefix):]
+                if rel == "dim-theme.json":
+                    continue
+                if rel.startswith("assets/") or rel == "preview.png":
+                    prefix_assets[rel] = zi.file_size
+
+    if len(manifest_bytes) > MAX_JSON_BYTES:
+        errors.append(f"dim-theme.json exceeds {MAX_JSON_BYTES} bytes ({len(manifest_bytes)})")
+    try:
+        model = json.loads(manifest_bytes.decode("utf-8"))
+    except Exception as exc:
+        return [f"Invalid JSON: {exc}"], warnings
+
+    if model.get("schema") != "dim-theme/v1":
+        errors.append(f"Unsupported schema: {model.get('schema')!r}")
+    tid = str(model.get("id", ""))
+    if not VALID_ID_RE.match(tid):
+        errors.append(f"Invalid theme id: {tid!r} (expected ASCII [A-Za-z0-9_-]{{1,48}})")
+
+    for rel, size in sorted(prefix_assets.items()):
+        ext = os.path.splitext(rel)[1].lower()
+        if ext not in ALLOWED_EXTS:
+            warnings.append(f"Unsupported asset extension ignored by engine: {rel}")
+            continue
+        cap = MAX_VIDEO_BYTES if ext == ".mp4" else (MAX_FONT_BYTES if ext in {".ttf", ".otf"} else MAX_IMAGE_BYTES)
+        if size > cap:
+            errors.append(f"Asset {rel} exceeds cap ({size} > {cap} bytes)")
+
+    bg = (model.get("themeMode") or {}).get("background") or {}
+    for key in ("daySrc", "nightSrc", "parkVideoSrc"):
+        val = bg.get(key, "")
+        if not val:
+            continue
+        if not check_safe_rel(val):
+            errors.append(f"background.{key}: unsafe path '{val}'")
+        elif val not in prefix_assets:
+            errors.append(f"background.{key}: missing asset '{val}'")
+        elif key == "parkVideoSrc" and not val.lower().endswith(".mp4"):
+            errors.append(f"background.parkVideoSrc must end with .mp4: '{val}'")
+
+    fonts = model.get("fonts")
+    if isinstance(fonts, dict):
+        for fk, fpath in fonts.items():
+            if not fpath:
+                continue
+            if not check_safe_rel(fpath):
+                errors.append(f"fonts.{fk}: unsafe path '{fpath}'")
+            elif fpath not in prefix_assets:
+                errors.append(f"fonts.{fk}: missing asset '{fpath}'")
+            elif os.path.splitext(fpath)[1].lower() not in {".ttf", ".otf"}:
+                errors.append(f"fonts.{fk}: expected .ttf/.otf asset: '{fpath}'")
+
+    dmt = model.get("driveModeTokens")
+    if dmt is not None and not isinstance(dmt, dict):
+        errors.append("driveModeTokens must be an object keyed by drive mode")
+
+    check_layers((model.get("themeMode") or {}).get("layers", []), "themeMode", zones, errors, warnings, prefix_assets)
+    check_layers((model.get("mapOverlayMode") or {}).get("layers", []), "mapOverlayMode", zones, errors, warnings, prefix_assets)
+    return errors, warnings
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: python scripts/verify-dim-theme.py <path.dimtheme | path.xtz | theme_dir> [...]")
+        sys.exit(2)
+    zones = load_geometry_zones()
+    failed = 0
+    for target in sys.argv[1:]:
+        errs, warns = validate_path(target, zones)
+        label = os.path.basename(target.rstrip("\\/"))
+        if errs:
+            failed += 1
+            print(f"FAIL  {label} ({len(errs)} error(s), {len(warns)} warning(s))")
+        else:
+            print(f"PASS  {label} ({len(warns)} warning(s))")
+        for e in errs:
+            print(f"  ERROR: {e}")
+        for w in warns:
+            print(f"  WARN:  {w}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

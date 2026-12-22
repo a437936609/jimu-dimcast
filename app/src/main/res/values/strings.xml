@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">仪表投屏主题</string>
+    <string name="media_listener_label">积木仪表歌词与媒体读取</string>
+    <string name="notif_channel_name">仪表投屏运行服务</string>
+    <string name="notif_running">仪表主题引擎运行中</string>
+</resources>

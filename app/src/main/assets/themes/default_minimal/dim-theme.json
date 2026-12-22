@@ -1,0 +1,106 @@
+{
+  "schema": "dim-theme/v1",
+  "id": "default_minimal",
+  "name": "极简歌词与时钟",
+  "author": "Jimu",
+  "version": "1.0.0",
+  "canvas": { "width": 1920, "height": 720 },
+  "capabilities": {
+    "supportsTheme": true,
+    "supportsMapOverlay": true
+  },
+  "tokens": {
+    "day": {
+      "bgTop": "#0B1220",
+      "bgBottom": "#111D33",
+      "accent": "#38BDF8",
+      "text": "#F8FAFC",
+      "muted": "#94A3B8",
+      "pillBg": "#CC0F172A",
+      "pillBorder": "#5538BDF8"
+    },
+    "night": {
+      "bgTop": "#05080F",
+      "bgBottom": "#090E1A",
+      "accent": "#0EA5E9",
+      "text": "#CBD5E1",
+      "muted": "#64748B",
+      "pillBg": "#D906090F",
+      "pillBorder": "#440EA5E9"
+    }
+  },
+  "themeMode": {
+    "background": {
+      "type": "gradient",
+      "topColor": "$bgTop",
+      "bottomColor": "$bgBottom",
+      "accentGlow": "$accent"
+    },
+    "layers": [
+      {
+        "id": "arc_frame",
+        "type": "svg_path",
+        "pathData": "M 540 318 L 620 296 L 1300 296 L 1380 318",
+        "strokeColor": "$accent",
+        "strokeWidth": 2,
+        "alpha": 0.45
+      },
+      {
+        "id": "clock",
+        "type": "clock",
+        "x": 660, "y": 324, "w": 600, "h": 112,
+        "format": "HH:mm",
+        "color": "$text",
+        "size": 100,
+        "align": "center"
+      },
+      {
+        "id": "date_line",
+        "type": "clock",
+        "x": 660, "y": 436, "w": 600, "h": 34,
+        "format": "M月d日 EEEE",
+        "color": "$muted",
+        "size": 24,
+        "align": "center"
+      },
+      {
+        "id": "now_playing",
+        "type": "group",
+        "x": 540, "y": 484, "w": 840, "h": 104,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 2,
+        "radius": 24,
+        "when": { "musicActive": true },
+        "children": [
+          { "id": "cover", "type": "cover_art", "x": 16, "y": 14, "w": 76, "h": 76, "radius": 38, "spinWhenPlaying": true },
+          { "id": "title", "type": "text", "bind": "{{music.title}} - {{music.artist}}", "x": 112, "y": 18, "w": 700, "h": 30, "size": 22, "color": "$muted", "align": "left" },
+          { "id": "lyric", "type": "lyric", "x": 112, "y": 50, "w": 700, "h": 40, "size": 28, "lines": 1, "showTitleWhenNoLyric": true, "color": "$text", "highlightColor": "$accent", "align": "left" }
+        ]
+      }
+    ]
+  },
+  "mapOverlayMode": {
+    "layers": [
+      {
+        "id": "nav_lyric_pill",
+        "type": "lyric",
+        "x": 520, "y": 564, "w": 760, "h": 50,
+        "background": "$pillBg",
+        "borderColor": "$pillBorder",
+        "borderWidth": 2,
+        "radius": 25,
+        "size": 26,
+        "lines": 1,
+        "showTitleWhenNoLyric": true,
+        "color": "$text",
+        "highlightColor": "$accent",
+        "align": "center",
+        "when": { "musicActive": true },
+        "adjustWhen": {
+          "crossView": { "x": 510, "w": 750 }
+        }
+      }
+    ]
+  }
+}

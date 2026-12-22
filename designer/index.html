@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>积木仪表设计器 - 领克 820A DIM 开放工作台</title>
+    <!-- 字体与样式全部使用本地相对路径，零外链，支持离线与 GitHub Pages -->
+    <link rel="stylesheet" href="./vendor/fonts.css" />
+    <link rel="stylesheet" href="./css/designer.css" />
+    <link rel="stylesheet" href="./css/dim-editor.css" />
+  </head>
+  <body class="standalone-dim-app">
+    <header class="standalone-dim-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <div class="brand-title">积木仪表设计器 (Jimu DIM Designer)</div>
+          <div class="brand-sub">领克 820A 仪表 1920×720 开放主题 · 纯前端自包含运行 · 状态机与高德开窗</div>
+        </div>
+      </div>
+      <div class="header-actions" style="display:flex; gap:10px; align-items:center;">
+        <a href="https://github.com/a437936609/jimu-dimcast" target="_blank" rel="noopener" class="dim-nav-link" title="前往 GitHub 源代码仓库">
+          GitHub 仓库 ↗
+        </a>
+        <button type="button" class="ai-guide-trigger" id="btnOpenAiGuide" title="获取仪表设计专用提示词">
+          <span aria-hidden="true">✨</span> AI 设计提示词
+        </button>
+      </div>
+    </header>
+
+    <main class="standalone-dim-main">
+      <div class="dim-ed-inline" id="standaloneDimRoot">
+        <div class="dim-ed-shell">
+          <div class="dim-ed-head">
+            <div>
+              <p class="eyebrow" style="color:#38BDF8; margin:0 0 4px 0; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em;">独立设计模式 · 1920×720</p>
+              <h2 id="dimPanelTitle" style="margin:0 0 6px 0; font-size:1.2rem; color:#F8FAFC;">领克 820A 仪表 DIM 开放主题工作台</h2>
+              <p style="margin:0; font-size:0.85rem; color:#94A3B8;">
+                直出 <code>.dimtheme</code>（极简独立包）或 <code>.xtz</code>（独立仪表主题包，内含 <code>dim/</code>，免打包中控 APK）。
+                支持高德投屏状态机模拟与开窗视口 (Viewport) 实时微调。
+              </p>
+            </div>
+            <div class="dim-ed-toolbar">
+              <select id="dimEdPreset" aria-label="预设模板">
+                <option value="minimal">预设：极简歌词与时钟</option>
+                <option value="cyber">预设：赛博赤焰 HUD</option>
+                <option value="telemetry">预设：性能车况 HUD（仪表+频谱）</option>
+                <option value="midnight">预设：简约夜航（低眩光+柔焦）</option>
+              </select>
+              <button type="button" class="ghost dim-ed-btn-sm active" id="dimEdModeTheme">主题全屏态</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdModeOverlay">地图叠层态</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdDayNight">当前：白天</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdBtnUndo" disabled title="撤销 Ctrl+Z">撤销</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdBtnRedo" disabled title="重做 Ctrl+Shift+Z">重做</button>
+            </div>
+          </div>
+
+          <div class="dim-ed-body">
+            <!-- 左侧：积木 / 图层 -->
+            <div class="dim-ed-pane">
+              <div class="dim-ed-tabs" role="tablist">
+                <button type="button" class="dim-ed-tab active" data-dim-ltab="blocks">积木组件</button>
+                <button type="button" class="dim-ed-tab" data-dim-ltab="layers">图层树</button>
+              </div>
+              <div id="dimPaneBlocks" class="dim-ed-tab-panel"></div>
+              <div id="dimPaneLayers" class="dim-ed-tab-panel" hidden></div>
+            </div>
+
+            <!-- 中间：画布 + 模拟条 -->
+            <div class="dim-ed-stage-wrap">
+              <div class="dim-ed-stage-top">
+                <div class="dim-ed-chip-row" id="dimEdStageChips"></div>
+                <div class="dim-ed-chip-row">
+                  <label class="dim-ed-check"><input type="checkbox" id="dimEdShowMask" checked /> A–H 分级</label>
+                  <label class="dim-ed-check"><input type="checkbox" id="dimEdShowDetails" checked /> 8 细节区</label>
+                  <label class="dim-ed-check"><input type="checkbox" id="dimEdShowTight" checked /> 紧包络</label>
+                  <label class="dim-ed-check"><input type="checkbox" id="dimEdShowGrid" /> 网格</label>
+                </div>
+              </div>
+              <div class="dim-ed-canvas-box" id="dimEdCanvasBox" tabindex="0"></div>
+              <p class="dim-ed-hint">直接拖拽画布元素并可拉动右下角缩放；方向键 1px / Shift+方向键 10px 微调。在地图叠层态下选中空白处可调节高德投屏开窗视口。</p>
+              <div class="dim-ed-sim" id="dimEdSimStrip" aria-label="车机状态模拟器"></div>
+            </div>
+
+            <!-- 右侧：属性 / 配色 / JSON -->
+            <div class="dim-ed-pane">
+              <div class="dim-ed-tabs" role="tablist">
+                <button type="button" class="dim-ed-tab active" data-dim-rtab="props">属性</button>
+                <button type="button" class="dim-ed-tab" data-dim-rtab="palette">配色/联动</button>
+                <button type="button" class="dim-ed-tab" data-dim-rtab="json">JSON</button>
+              </div>
+              <div id="dimPaneProps" class="dim-ed-tab-panel"></div>
+              <div id="dimPanePalette" class="dim-ed-tab-panel" hidden></div>
+              <div id="dimPaneJson" class="dim-ed-tab-panel" hidden></div>
+            </div>
+          </div>
+
+          <div class="dim-ed-foot">
+            <div class="dim-ed-foot-left">
+              <span class="dim-ed-status" id="dimEdStatus">就绪（Schema: dim-theme/v1 · 独立模式）</span>
+            </div>
+            <div class="dim-ed-foot-actions">
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdBtn3View">3 视角自检</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdBtnImport">导入主题包…</button>
+              <button type="button" class="ghost dim-ed-btn-sm" id="dimEdBtnExportDim">导出 .dimtheme</button>
+              <button type="button" class="primary dim-ed-btn-sm" id="dimEdBtnExportXtz">导出独立仪表 .xtz</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 隐藏文件上传 input -->
+        <input type="file" id="dimEdFileBg" class="hidden-file" accept="image/jpeg,image/png,image/webp,image/*" />
+        <input type="file" id="dimEdFileImage" class="hidden-file" accept="image/png,image/jpeg,image/webp,image/*" />
+        <input type="file" id="dimEdFileVideo" class="hidden-file" accept="video/mp4,.mp4" />
+        <input type="file" id="dimEdFileFont" class="hidden-file" accept=".ttf,.otf,font/ttf,font/otf" />
+        <input type="file" id="dimEdFileImport" class="hidden-file" accept=".dimtheme,.xtz,application/zip" />
+      </div>
+    </main>
+
+    <!-- 3 视角弹窗 -->
+    <dialog id="dlgDim3View" class="dlg dlg-dim-3view" aria-labelledby="dlgDim3ViewTitle">
+      <div class="dlg-body" style="max-width:980px;width:95vw;">
+        <h3 id="dlgDim3ViewTitle">仪表 DIM 三视角自检与合规门禁</h3>
+        <p class="hint">严格比对 1920×720 实车几何（A–H 实底/文字叠加区）、夜间压暗及地图紧包络内存预算。</p>
+        <div class="dim-3view-grid">
+          <div class="dim-3view-card"><span>日间全屏态 (THEME · Day)</span><canvas id="dim3ViewDay"></canvas></div>
+          <div class="dim-3view-card"><span>夜间全屏态 (THEME · Night)</span><canvas id="dim3ViewNight"></canvas></div>
+          <div class="dim-3view-card"><span>高德开窗叠层 (MAP_OVERLAY)</span><canvas id="dim3ViewOverlay"></canvas></div>
+        </div>
+        <div class="dim-3view-controls">
+          <label class="dim-ed-check"><input type="checkbox" id="dim3ViewMask" checked /> 显示 A–H 原车遮挡区参考</label>
+        </div>
+        <div class="dim-3view-val" id="dim3ViewValList"></div>
+        <div class="dlg-footer">
+          <button type="button" class="ghost" id="btnDim3ViewClose">关闭</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- AI 提示词弹窗 -->
+    <dialog id="dlgAiGuide" class="dlg dlg-ai-guide" aria-labelledby="dlgAiGuideTitle">
+      <div class="dlg-body">
+        <h3 id="dlgAiGuideTitle">AI 设计提示词与规范文档</h3>
+        <p class="hint">已整理给各大 AI 的完整尺寸、颜色、分层与安全规则。点选即可一键复制：</p>
+        <div class="ai-guide-tabs" role="tablist">
+          <button type="button" class="ai-tab-btn active" data-aitab="midjourney">Midjourney / 绘图生图</button>
+          <button type="button" class="ai-tab-btn" data-aitab="chatgpt">ChatGPT / 代码生成</button>
+          <button type="button" class="ai-tab-btn" data-aitab="claude">Claude / 深度设计</button>
+          <button type="button" class="ai-tab-btn" data-aitab="spec">规范与尺寸速查</button>
+        </div>
+        <div class="ai-guide-content">
+          <div class="ai-prompt-box">
+            <pre id="aiPromptText"></pre>
+          </div>
+          <div class="ai-guide-actions">
+            <button type="button" class="primary" id="btnCopyAiPrompt">复制当前提示词</button>
+            <span class="copy-hint" id="aiCopyHint"></span>
+          </div>
+        </div>
+        <div class="dlg-footer">
+          <button type="button" class="ghost" id="btnAiGuideClose">关闭</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="./js/dim-app.js"></script>
+  </body>
+</html>
