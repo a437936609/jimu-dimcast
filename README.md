@@ -66,7 +66,6 @@ jimu-dimcast/
 │   ├── DIM_THEME_V1_SPEC.md       # dim-theme/v1 格式与图层完整规范
 │   ├── DESIGNER_GUIDE.md          # 网页设计器操作指引
 │   └── AUTOTASK_INTEGRATION.md    # 自动任务联动与广播交互文档
-├── samples/              # 9 套精选官方示例主题包 (.dimtheme)
 ├── tools/                # 跨平台离线校验与构建工具 (Python 3)
 │   ├── verify-dim-theme.py        # 主题包规范、安全门禁与显存离线校验
 │   └── build-samples.py           # 示例包一键打包生成工具
@@ -102,21 +101,12 @@ python -m http.server 8080
 - **12 种丰富图层**：`lyric`（多行动态歌词）、`clock`（时钟）、`text`（车况绑定文本）、`cover_art`（多媒体封面柔焦）、`progress`（进度条）、`vehicle_gauge`（电量/转速弧度表）、`spectrum`（频谱律动）、`navi_arrow`（导航引导）、`svg_path`（矢量图形）、`shape`（圆角面板）、`image`（贴图）、`group`（图层容器）；
 - **驾驶模式色彩联动**：支持 `SPORT`（赛博红）、`ECO`（青草绿）、`COMFORT`（极光蓝）动态色盘秒级响应。
 
-### 2. 官方精选示例（samples/）
-仓库内置 9 套风格各异的官方参考实现：
-1. `alpine_dawn.dimtheme`（雪山朝曦 · 极简冷感）
-2. `aurora_coast.dimtheme`（极光海岸 · 渐变流光）
-3. `carbon_apex.dimtheme`（碳纤巅峰 · 赛道性能）
-4. `ghibli_sea_train.dimtheme`（海上列车 · 吉卜力治愈）
-5. `ink_gold_ridge.dimtheme`（水墨金脊 · 东方新国风）
-6. `midnight_cruise.dimtheme`（午夜漫游 · 简约夜航）
-7. `neon_rain.dimtheme`（赛博霓虹 · 律动波形）
-8. `strike_freedom.dimtheme`（机甲风暴 · 深度定制）
-9. `telemetry_sport.dimtheme`（性能遥测 · 全车况 HUD）
+### 2. 主题校验与工程直出
+使用 `tools/verify-dim-theme.py` 可离线严格验证主题包的合规性（支持 `.dimtheme` 与 `.xtz`）：
 
-运行本地检验：
 ```bash
-python tools/verify-dim-theme.py samples/carbon_apex.dimtheme
+# 离线自检任意主题包合规性与显存预算
+python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 ```
 
 ---
