@@ -1,6 +1,6 @@
 # 积木仪表投屏引擎与开放设计器 (Jimu DIMCast & Designer)
 
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: GPL-3.0 with Linking Exception](https://img.shields.io/badge/License-GPL--3.0%20with%20Linking%20Exception-blue.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Lynkco%20820A%20(dcy11__a1)-orange.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Display](https://img.shields.io/badge/Display-1920%C3%97720%20(8:3%20HDMI)-green.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Schema](https://img.shields.io/badge/Schema-dim--theme%2Fv1-purple.svg)](./docs/DIM_THEME_V1_SPEC.md)
@@ -18,7 +18,7 @@
 - [五、安全门禁机制 (Safety Gate)](#五安全门禁机制-safety-gate)
 - [六、编译构建与运行验证](#六编译构建与运行验证)
 - [七、车机部署与调试](#七车机部署与调试)
-- [八、开源许可协议](#八开源许可协议)
+- [八、开源许可协议与链接例外条款](#八开源许可协议与链接例外条款)
 
 ---
 
@@ -166,7 +166,15 @@ python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 
 ---
 
-## 八、开源许可协议
+## 八、开源许可协议与链接例外条款
 
-本项目基于 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE) 协议开源。
-欢迎社区开发者共同参与领克座舱开放生态建设！
+本项目基于 **GNU General Public License v3.0 (GPL-3.0) with Linking Exception** 协议开源：
+
+1. **核心开源约束**：
+   本项目应用层业务逻辑源码遵循 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE)。任何包含、修改或派生本软件的代码在分发二进制时，**必须依法向接收者提供完整对应的源代码**，严禁改装店或商贩闭源重封装转售牟利。
+
+2. **专有车载接口链接例外条款 (In-Vehicle Proprietary API Linking Exception)**：
+   依据 GPLv3 第 7 条额外权限授权，本项目特别授予专有硬件桩库的链接例外：
+   > **Linking Exception:**
+   > 允许开发者与使用者将本项目与车载专有闭源平台库（明确包含 `libs/ecarx.adapterapi.jar`、亿咖通车机服务接口、以及吉利/领克底层车身 HAL 运行时接口）共同编译、链接并分发最终二进制可执行文件，而**无需**反向提供这些特定厂商专有闭源库的源代码；但本项目自身源码以及任何针对本项目的派生修改，必须继续严格受 GPLv3 全部开源条款约束。
+

@@ -1,5 +1,25 @@
-                    GNU GENERAL PUBLIC LICENSE
-                       Version 3, 29 June 2007
+==============================================================================
+In-Vehicle Proprietary API Linking Exception to the GNU General Public License v3.0
+==============================================================================
+
+As a special exception to the GNU General Public License version 3.0 ("GPLv3")
+granted pursuant to Section 7 of the GPLv3, the copyright holders of this
+software grant permission to compile, link, and distribute this software with
+in-vehicle proprietary platform libraries and HAL stubs (specifically including
+"ecarx.adapterapi.jar", ECARX Vehicle Services, and Geely / Lynk & Co automotive
+platform runtime interfaces), and to distribute the resulting executable binaries
+under the terms of the GPLv3, without being required to provide the source code
+for those specific proprietary vendor platform libraries, provided that all
+other requirements and obligations of the GPLv3 are met.
+
+In all other respects, this software and its derivative works remain licensed
+strictly under the terms of the GNU General Public License, version 3.0.
+
+==============================================================================
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+==============================================================================
+
 
  Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
  Everyone is permitted to copy and distribute verbatim copies
