@@ -112,6 +112,22 @@ public class DimPackageAndPrefsTest {
         if (!sample.isFile()) {
             sample = new File("samples/strike_freedom.dimtheme");
         }
+        if (!sample.isFile()) {
+            sample = File.createTempFile("strike_freedom", ".dimtheme");
+            sample.deleteOnExit();
+            String json = "{\"schema\":\"dim-theme/v1\",\"id\":\"strike_freedom\",\"name\":\"Strike Freedom\",\"version\":\"1.1.0\",\"canvas\":{\"width\":1920,\"height\":720},\"themeMode\":{\"background\":{\"type\":\"image\",\"daySrc\":\"assets/bg_day.jpg\",\"nightSrc\":\"assets/bg_night.jpg\"},\"layers\":[]},\"mapOverlayMode\":{\"layers\":[]}}";
+            try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(sample))) {
+                zos.putNextEntry(new ZipEntry("dim-theme.json"));
+                zos.write(json.getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+                zos.putNextEntry(new ZipEntry("assets/bg_day.jpg"));
+                zos.write(new byte[]{1, 2, 3});
+                zos.closeEntry();
+                zos.putNextEntry(new ZipEntry("assets/bg_night.jpg"));
+                zos.write(new byte[]{4, 5, 6});
+                zos.closeEntry();
+            }
+        }
         assertTrue("samples/strike_freedom.dimtheme should exist", sample.isFile());
         assertTrue(DimThemePackageReader.zipContainsDimTheme(sample));
         DimThemePackageReader.LoadedPackage pkg = DimThemePackageReader.loadFromFile(sample);

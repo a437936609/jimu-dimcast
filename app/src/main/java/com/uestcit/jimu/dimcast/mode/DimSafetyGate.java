@@ -4,10 +4,12 @@ import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 
 /**
  * Engine-enforced safety gates (never overridable by theme JSON).
- * Park video strictly fails closed: requires verified {@code gear == "P"} AND {@code speed <= 0.5 km/h}.
+ * Park video strictly fails closed: requires verified, fresh {@code gear == "P"}
+ * AND finite {@code 0 <= speed <= 0.5 km/h}.
  */
 public final class DimSafetyGate {
     public static final float MAX_PARK_SPEED_KMH = 0.5f;
+    public static final long MAX_SIGNAL_STALE_MS = 3_500L;
 
     private DimSafetyGate() {}
 
@@ -15,7 +17,23 @@ public final class DimSafetyGate {
         if (effectiveMode != DimMode.THEME || snap == null) {
             return false;
         }
-        return snap.speedKmh <= MAX_PARK_SPEED_KMH && "P".equalsIgnoreCase(snap.gear);
+        if (!Float.isFinite(snap.speedKmh) || snap.speedKmh < 0f || snap.speedKmh > MAX_PARK_SPEED_KMH) {
+            return false;
+        }
+        if (!"P".equalsIgnoreCase(snap.gear)) {
+            return false;
+        }
+        if (snap.nowElapsedMs > 0L) {
+            if (snap.speedTimestampElapsedMs <= 0L
+                    || (snap.nowElapsedMs - snap.speedTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
+                return false;
+            }
+            if (snap.gearTimestampElapsedMs <= 0L
+                    || (snap.nowElapsedMs - snap.gearTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static boolean isParkVideoAllowed(DimVisualState visualState, DimDataSnapshot snap) {

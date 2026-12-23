@@ -58,6 +58,7 @@ public class DimSafetyAndTelemetryTest {
 
     @Test
     public void vehicleObserverMappings_matchVerified820AConstants() {
+        // AdaptAPI ISensorEvent high constants
         assertEquals("P", DimVehicleObserver.mapGearCode(0x200230));
         assertEquals("R", DimVehicleObserver.mapGearCode(0x200240));
         assertEquals("N", DimVehicleObserver.mapGearCode(0x200210));
@@ -65,12 +66,25 @@ public class DimSafetyAndTelemetryTest {
         assertEquals("3", DimVehicleObserver.mapGearCode(0x200203));
         assertEquals("", DimVehicleObserver.mapGearCode(-1));
 
-        assertEquals("ECO", DimVehicleObserver.mapDriveModeLabel(0x22010101));
-        assertEquals("COMFORT", DimVehicleObserver.mapDriveModeLabel(0x22010102));
-        assertEquals("SPORT", DimVehicleObserver.mapDriveModeLabel(0x22010103));
-        assertEquals("PURE", DimVehicleObserver.mapDriveModeLabel(0x22010106));
-        assertEquals("HYBRID", DimVehicleObserver.mapDriveModeLabel(0x22010107));
-        assertEquals("CUSTOM", DimVehicleObserver.mapDriveModeLabel(0x22010140));
+        // VHAL / CarSensorEvent low constants (verified for DCY11 820A Neutral sensing)
+        assertEquals("N", DimVehicleObserver.mapGearCode(1));
+        assertEquals("R", DimVehicleObserver.mapGearCode(2));
+        assertEquals("P", DimVehicleObserver.mapGearCode(4));
+        assertEquals("D", DimVehicleObserver.mapGearCode(8));
+        assertEquals("1", DimVehicleObserver.mapGearCode(16));
+        assertEquals("2", DimVehicleObserver.mapGearCode(32));
+        assertEquals("3", DimVehicleObserver.mapGearCode(64));
+
+        assertEquals("经济", DimVehicleObserver.mapDriveModeLabel(0x22010101));
+        assertEquals("舒适", DimVehicleObserver.mapDriveModeLabel(0x22010102));
+        assertEquals("运动", DimVehicleObserver.mapDriveModeLabel(0x22010103));
+        assertEquals("纯电", DimVehicleObserver.mapDriveModeLabel(0x22010106));
+        assertEquals("混动", DimVehicleObserver.mapDriveModeLabel(0x22010107));
+        assertEquals("自定义", DimVehicleObserver.mapDriveModeLabel(0x22010140));
+
+        assertEquals("ECO", DimVehicleObserver.mapDriveModeCode(0x22010101));
+        assertEquals("COMFORT", DimVehicleObserver.mapDriveModeCode(0x22010102));
+        assertEquals("SPORT", DimVehicleObserver.mapDriveModeCode(0x22010103));
 
         assertEquals("P", DimVehicleObserver.mapVhalGearCode(4));
         assertEquals("R", DimVehicleObserver.mapVhalGearCode(2));

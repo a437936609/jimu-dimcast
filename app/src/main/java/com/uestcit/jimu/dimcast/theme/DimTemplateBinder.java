@@ -54,7 +54,8 @@ public final class DimTemplateBinder {
         }
         if (!when.driveModeEquals.isEmpty()
                 && !matchesTokenList(when.driveModeEquals, snap.driveModeLabel)
-                && !matchesTokenList(when.driveModeEquals, snap.driveMode)) {
+                && !matchesTokenList(when.driveModeEquals, snap.driveMode)
+                && !matchesTokenList(when.driveModeEquals, DimThemeModel.toEnglishDriveMode(snap.driveModeLabel))) {
             return false;
         }
         if (when.beltUnbuckled != null && when.beltUnbuckled.booleanValue() != snap.beltUnbuckled) {
@@ -64,6 +65,75 @@ public final class DimTemplateBinder {
             return false;
         }
         if (when.warnActive != null && when.warnActive.booleanValue() != snap.warnActive) {
+            return false;
+        }
+        if (when.turnLeft != null && when.turnLeft.booleanValue() != snap.lightLeftTurn) {
+            return false;
+        }
+        if (when.turnRight != null && when.turnRight.booleanValue() != snap.lightRightTurn) {
+            return false;
+        }
+        if (when.hazard != null && when.hazard.booleanValue() != snap.hazard) {
+            return false;
+        }
+        if (when.lightHighBeam != null && when.lightHighBeam.booleanValue() != snap.lightHighBeam) {
+            return false;
+        }
+        if (when.lightLowBeam != null && when.lightLowBeam.booleanValue() != snap.lightLowBeam) {
+            return false;
+        }
+        if (when.lightPosition != null && when.lightPosition.booleanValue() != snap.lightPosition) {
+            return false;
+        }
+        if (when.lightFogFront != null && when.lightFogFront.booleanValue() != snap.lightFogFront) {
+            return false;
+        }
+        if (when.lightFogRear != null && when.lightFogRear.booleanValue() != snap.lightFogRear) {
+            return false;
+        }
+        if (when.autoHold != null && when.autoHold.booleanValue() != (snap.autoHold == 2)) {
+            return false;
+        }
+        if (when.escSport != null) {
+            String esc = snap.escMode == null ? "" : snap.escMode.toLowerCase(Locale.ROOT);
+            boolean isSportOrOff = esc.contains("运动") || esc.contains("关") || esc.contains("sport") || esc.contains("off");
+            if (when.escSport.booleanValue() != isSportOrOff) return false;
+        }
+        if (when.hdc != null && when.hdc.booleanValue() != snap.hdc) {
+            return false;
+        }
+        if (when.seatHeatActive != null && when.seatHeatActive.booleanValue() != (snap.seatHeatDriver > 0 || snap.seatHeatPass > 0)) {
+            return false;
+        }
+        if (when.seatVentActive != null && when.seatVentActive.booleanValue() != (snap.seatVentDriver > 0 || snap.seatVentPass > 0)) {
+            return false;
+        }
+        if (when.steeringHeat != null && when.steeringHeat.booleanValue() != snap.steeringHeat) {
+            return false;
+        }
+        if (when.sunroofOpen != null && when.sunroofOpen.booleanValue() != snap.sunroofOpen) {
+            return false;
+        }
+        if (when.speeding != null && when.speeding.booleanValue() != snap.speeding) {
+            return false;
+        }
+        if (when.wpcCharging != null && when.wpcCharging.booleanValue() != (snap.wpcState == 1)) {
+            return false;
+        }
+        if (when.handbrake != null) {
+            String hb = snap.handbrake == null ? "" : snap.handbrake.trim().toLowerCase(Locale.ROOT);
+            boolean engaged = "拉起".equals(hb) || "开启".equals(hb) || "on".equals(hb) || "true".equals(hb) || "engaged".equals(hb);
+            if (when.handbrake.booleanValue() != engaged) return false;
+        }
+        if (when.allLocked != null && when.allLocked.booleanValue() != snap.allLocked) {
+            return false;
+        }
+        if (when.engineRunning != null) {
+            String eng = snap.engineState == null ? "" : snap.engineState.trim().toLowerCase(Locale.ROOT);
+            boolean running = eng.contains("运行") || eng.contains("启动") || "running".equals(eng) || "on".equals(eng);
+            if (when.engineRunning.booleanValue() != running) return false;
+        }
+        if (when.phoneConnected != null && when.phoneConnected.booleanValue() != snap.phoneConnected) {
             return false;
         }
         return true;
@@ -139,7 +209,7 @@ public final class DimTemplateBinder {
             case "lyric.progressPct":
                 return snap.lyricLineProgress * 100f;
             case "vehicle.speed":
-                return snap.speedKmh;
+                return validOr(snap.speedKmh, fallback);
             case "vehicle.rpm":
                 return validOr(snap.rpm, fallback);
             case "vehicle.fuelPct":
@@ -222,6 +292,32 @@ public final class DimTemplateBinder {
                 return validOr(snap.steeringAngle, fallback);
             case "vehicle.accel":
                 return validOr(snap.accelMps2, fallback);
+            case "vehicle.seatHeatDriver":
+                return snap.seatHeatDriver;
+            case "vehicle.seatHeatPass":
+                return snap.seatHeatPass;
+            case "vehicle.seatVentDriver":
+                return snap.seatVentDriver;
+            case "vehicle.seatVentPass":
+                return snap.seatVentPass;
+            case "vehicle.sunroof":
+                return validOr(snap.sunroofPos, fallback);
+            case "vehicle.speedLimit":
+                return validOr(snap.speedLimit, fallback);
+            case "vehicle.cellularSignal":
+            case "system.cellularSignal":
+                return snap.cellularSignal >= 0 ? snap.cellularSignal : fallback;
+            case "vehicle.phoneBatteryPct":
+            case "system.phoneBatteryPct":
+                return snap.phoneBatteryPct >= 0 ? snap.phoneBatteryPct : fallback;
+            case "vehicle.tripDistEleKm":
+                return validOr(snap.tripDistEleKm, fallback);
+            case "vehicle.tripDistFuelKm":
+                return validOr(snap.tripDistFuelKm, fallback);
+            case "vehicle.tripDurationSec":
+                return snap.tripDurationSec > 0 ? snap.tripDurationSec : fallback;
+            case "weather.humidity":
+                return validOr(snap.weatherHumidityPct, fallback);
             case "navi.nextTurnDistM":
                 return snap.naviNextTurnDistM;
             case "navi.remainDistM":
@@ -273,7 +369,7 @@ public final class DimTemplateBinder {
             case "navi.sapaName": return snap.naviSapaName;
             case "navi.sapaDistM": return snap.naviSapaDistM > 0 ? String.valueOf(snap.naviSapaDistM) : "";
             case "navi.laneCount": return snap.naviLaneEnabled && snap.naviLaneCount > 0 ? String.valueOf(snap.naviLaneCount) : "";
-            case "vehicle.speed": return String.valueOf(Math.round(snap.speedKmh));
+            case "vehicle.speed": return formatInt(snap.speedKmh);
             case "vehicle.gear": return snap.gear;
             case "vehicle.driveMode": return snap.driveMode;
             case "vehicle.driveModeLabel": return snap.driveModeLabel.isEmpty() ? snap.driveMode : snap.driveModeLabel;
@@ -286,10 +382,10 @@ public final class DimTemplateBinder {
             case "vehicle.tempIndoor": return formatTemp(snap.tempIndoorC);
             case "vehicle.coolantTemp": return formatInt(snap.coolantTempC);
             case "vehicle.handbrake": return snap.handbrake;
-            case "vehicle.tireFL": return formatInt(snap.tireFLKpa);
-            case "vehicle.tireFR": return formatInt(snap.tireFRKpa);
-            case "vehicle.tireRL": return formatInt(snap.tireRLKpa);
-            case "vehicle.tireRR": return formatInt(snap.tireRRKpa);
+            case "vehicle.tireFL": return formatTire(snap.tireFLKpa);
+            case "vehicle.tireFR": return formatTire(snap.tireFRKpa);
+            case "vehicle.tireRL": return formatTire(snap.tireRLKpa);
+            case "vehicle.tireRR": return formatTire(snap.tireRRKpa);
             case "vehicle.tireWarn": return formatTireWarn(snap.tireWarnLevel);
             case "vehicle.doorOpen": return snap.doorOpen ? "true" : "false";
             case "vehicle.doorLabel": return snap.doorLabel;
@@ -344,6 +440,55 @@ public final class DimTemplateBinder {
             case "vehicle.warnCoolantHigh": return snap.warnCoolantHigh ? "报警" : "";
             case "vehicle.warnTransTempHigh": return snap.warnTransTempHigh ? "报警" : "";
             case "vehicle.warnActive": return snap.warnActive ? "true" : "false";
+            case "vehicle.lightLeftTurn": return snap.lightLeftTurn ? "true" : "false";
+            case "vehicle.lightRightTurn": return snap.lightRightTurn ? "true" : "false";
+            case "vehicle.hazard": return snap.hazard ? "true" : "false";
+            case "vehicle.lightHighBeam": return snap.lightHighBeam ? "true" : "false";
+            case "vehicle.lightLowBeam": return snap.lightLowBeam ? "true" : "false";
+            case "vehicle.lightPosition": return snap.lightPosition ? "true" : "false";
+            case "vehicle.lightFogFront": return snap.lightFogFront ? "true" : "false";
+            case "vehicle.lightFogRear": return snap.lightFogRear ? "true" : "false";
+            case "vehicle.autoHold": return snap.autoHold == 2 ? "保持" : (snap.autoHold == 1 ? "待命" : "关");
+            case "vehicle.escMode": return snap.escMode;
+            case "vehicle.hdc": return snap.hdc ? "true" : "false";
+            case "vehicle.seatHeatDriver": return snap.seatHeatDriver == 4 ? "AUTO" : (snap.seatHeatDriver > 0 ? String.valueOf(snap.seatHeatDriver) : "0");
+            case "vehicle.seatHeatPass": return snap.seatHeatPass == 4 ? "AUTO" : (snap.seatHeatPass > 0 ? String.valueOf(snap.seatHeatPass) : "0");
+            case "vehicle.seatVentDriver": return snap.seatVentDriver == 4 ? "AUTO" : (snap.seatVentDriver > 0 ? String.valueOf(snap.seatVentDriver) : "0");
+            case "vehicle.seatVentPass": return snap.seatVentPass == 4 ? "AUTO" : (snap.seatVentPass > 0 ? String.valueOf(snap.seatVentPass) : "0");
+            case "vehicle.steeringHeat": return snap.steeringHeat ? "true" : "false";
+            case "vehicle.steeringHeatLevel": return snap.steeringHeatLevel == 4 ? "AUTO" : String.valueOf(snap.steeringHeatLevel);
+            case "vehicle.tripDistEleKm": return formatInt(snap.tripDistEleKm);
+            case "vehicle.tripDistFuelKm": return formatInt(snap.tripDistFuelKm);
+            case "vehicle.tripDurationSec": return snap.tripDurationSec > 0 ? String.valueOf(snap.tripDurationSec) : "";
+            case "vehicle.passengerOccupied": return snap.passengerOccupied ? "true" : "false";
+            case "vehicle.beltRow2Left": return snap.beltRow2Left;
+            case "vehicle.beltRow2Center": return snap.beltRow2Center;
+            case "vehicle.beltRow2Right": return snap.beltRow2Right;
+            case "vehicle.warnSteeringFault": return snap.warnSteeringFault ? "报警" : "";
+            case "vehicle.warnTransmissionFault": return snap.warnTransmissionFault ? "报警" : "";
+            case "weather.phenomena": return snap.weatherPhenomena;
+            case "weather.humidity": return formatInt(snap.weatherHumidityPct);
+            case "weather.code": return snap.weatherCode;
+            case "weather.city": return snap.weatherCity;
+            case "vehicle.sunroof":
+            case "vehicle.sunroofPos": return formatInt(snap.sunroofPos);
+            case "vehicle.sunroofOpen": return snap.sunroofOpen ? "true" : "false";
+            case "vehicle.wpcState":
+                switch (snap.wpcState) {
+                    case 1: return "充电中";
+                    case 2: return "已充满";
+                    case 0: return "待机";
+                    case 3: return "异物报警";
+                    default: return "";
+                }
+            case "vehicle.speedLimit": return formatInt(snap.speedLimit);
+            case "vehicle.speeding": return snap.speeding ? "true" : "false";
+            case "vehicle.cellularSignal":
+            case "system.cellularSignal": return snap.cellularSignal >= 0 ? String.valueOf(snap.cellularSignal) : "";
+            case "vehicle.phoneConnected":
+            case "system.phoneConnected": return snap.phoneConnected ? "已连接" : "未连接";
+            case "vehicle.phoneBatteryPct":
+            case "system.phoneBatteryPct": return snap.phoneBatteryPct >= 0 ? String.valueOf(snap.phoneBatteryPct) : "";
             case "time.hhmm": return formatTime("HH:mm", snap.nowWallMs);
             case "time.date": return formatTime("M月d日 EEEE", snap.nowWallMs);
             default: return "";
@@ -352,6 +497,10 @@ public final class DimTemplateBinder {
 
     private static String formatInt(float v) {
         return Float.isFinite(v) ? String.valueOf(Math.round(v)) : "";
+    }
+
+    private static String formatTire(float v) {
+        return Float.isFinite(v) ? String.valueOf(Math.round(v)) : "--";
     }
 
     private static String formatTemp(float v) {

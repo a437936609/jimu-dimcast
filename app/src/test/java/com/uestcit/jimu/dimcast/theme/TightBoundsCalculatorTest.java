@@ -46,4 +46,30 @@ public class TightBoundsCalculatorTest {
                 Collections.singletonList(pill), snap(false, "", false, 0, 0), 1920, 720, 4);
         assertTrue(empty.isEmpty());
     }
+
+    @Test
+    public void compute_recursesIntoGroupsAndSkipsHidden() {
+        DimThemeModel.LayerSpec hiddenChild = new DimThemeModel.LayerSpec(
+                "hid", "shape", 0, 0, 1920, 720, 0f,
+                "#000", "#000", "#000", "", 0f, "", 0f, 1f, 20f, "left", "", "", "", "",
+                1, false, false, 0f, 100f, "", null, null, Collections.emptyList(),
+                "", false, "", Float.NaN, "above", "", null, true);
+        DimThemeModel.LayerSpec visibleChild = new DimThemeModel.LayerSpec(
+                "vis", "text", 20, 30, 200, 40, 0f,
+                "#FFF", "#FFF", "", "", 0f, "", 0f, 1f, 20f, "left", "", "hi", "", "",
+                1, false, false, 0f, 100f, "", null, null, Collections.emptyList(),
+                "", false, "", Float.NaN, "above", "", null, false);
+        DimThemeModel.LayerSpec group = new DimThemeModel.LayerSpec(
+                "grp", "group", 100, 50, 0, 0, 0f,
+                "", "", "", "", 0f, "", 0f, 1f, 20f, "left", "", "", "", "",
+                1, false, false, 0f, 100f, "", null, null,
+                java.util.Arrays.asList(hiddenChild, visibleChild));
+
+        TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
+                Collections.singletonList(group), snap(true, "hello", false, 0, 0), 1920, 720, 4);
+        assertEquals(116, b.x); // 100+20-4
+        assertEquals(76, b.y);  // 50+30-4
+        assertEquals(208, b.w); // 200+8
+        assertEquals(48, b.h);  // 40+8
+    }
 }

@@ -5,6 +5,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
 import android.net.Uri;
 import android.media.session.MediaController;
@@ -43,11 +45,22 @@ public class DimMediaListenerService extends NotificationListenerService {
     private String lastArtSignature = "";
     private Bitmap lastLoadedArt;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService artExec = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "DimArtLoader");
-        t.setDaemon(true);
-        return t;
-    });
+    private ExecutorService artExec = newArtExecutor();
+
+    private static ExecutorService newArtExecutor() {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "DimArtLoader");
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    private synchronized ExecutorService ensureArtExec() {
+        if (artExec == null || artExec.isShutdown() || artExec.isTerminated()) {
+            artExec = newArtExecutor();
+        }
+        return artExec;
+    }
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
             this::pickActiveController;
@@ -75,6 +88,30 @@ public class DimMediaListenerService extends NotificationListenerService {
         if (TextUtils.isEmpty(flat)) return false;
         ComponentName cn = new ComponentName(context, DimMediaListenerService.class);
         return flat.contains(cn.flattenToString()) || flat.contains(cn.flattenToShortString());
+    }
+
+    public static boolean ensureEnabled(Context context) {
+        try {
+            ComponentName cn = new ComponentName(context, DimMediaListenerService.class);
+            String flat = cn.flattenToString();
+            String flatShort = cn.flattenToShortString();
+            String current = Settings.Secure.getString(context.getContentResolver(), "enabled_notification_listeners");
+            if (current == null) current = "";
+            if (!current.contains(flat) && !current.contains(flatShort)) {
+                String updated = current.isEmpty() ? flat : (current + ":" + flat);
+                Settings.Secure.putString(context.getContentResolver(), "enabled_notification_listeners", updated);
+                LogUtils.i(TAG, "Self-authorized notification listener: " + updated);
+            }
+            try {
+                requestRebind(cn);
+            } catch (Throwable t) {
+                LogUtils.w(TAG, "requestRebind error: " + t.getMessage());
+            }
+            return true;
+        } catch (Throwable t) {
+            LogUtils.w(TAG, "ensureEnabled failed: " + t.getMessage());
+            return false;
+        }
     }
 
     @Override
@@ -110,7 +147,12 @@ public class DimMediaListenerService extends NotificationListenerService {
             } catch (Throwable ignored) {
             }
         }
-        artExec.shutdownNow();
+        synchronized (this) {
+            if (artExec != null) {
+                artExec.shutdownNow();
+                artExec = null;
+            }
+        }
         super.onListenerDisconnected();
     }
 
@@ -127,6 +169,24 @@ public class DimMediaListenerService extends NotificationListenerService {
         String candidate = extractNotificationLyric(n);
         if (!TextUtils.isEmpty(candidate)) {
             DimDataHub.get().updateGenericLyric(pkg, candidate);
+        }
+
+        // Notification LargeIcon fallback for cover art if art is not loaded
+        if (DimDataHub.get().getCoverArt() == null && n.getLargeIcon() != null) {
+            try {
+                Drawable d = n.getLargeIcon().loadDrawable(this);
+                if (d != null) {
+                    int w = Math.max(1, Math.min(256, d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 256));
+                    int h = Math.max(1, Math.min(256, d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 256));
+                    Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(b);
+                    d.setBounds(0, 0, w, h);
+                    d.draw(canvas);
+                    DimDataHub.get().updateCoverArt(pkg, b);
+                }
+            } catch (Throwable t) {
+                LogUtils.w(TAG, "Failed to load notification largeIcon: " + t.getMessage());
+            }
         }
     }
 
@@ -220,6 +280,9 @@ public class DimMediaListenerService extends NotificationListenerService {
                     firstNonEmpty(
                             meta.getString(MediaMetadata.METADATA_KEY_ART_URI),
                             meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI))) : "";
+            if (meta != null && TextUtils.isEmpty(artUriStr) && meta.getDescription() != null && meta.getDescription().getIconUri() != null) {
+                artUriStr = meta.getDescription().getIconUri().toString();
+            }
             String artSig = pkg + "|" + title + "|" + album + "|" + artUriStr;
             boolean sigChanged = !artSig.equals(lastArtSignature);
             if (maybeArtChanged || sigChanged || (lastLoadedArt == null && meta != null)) {
@@ -228,19 +291,23 @@ public class DimMediaListenerService extends NotificationListenerService {
                     Bitmap raw = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
                     if (raw == null) raw = meta.getBitmap(MediaMetadata.METADATA_KEY_ART);
                     if (raw == null) raw = meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                    if (raw == null && meta.getDescription() != null) {
+                        raw = meta.getDescription().getIconBitmap();
+                    }
                     if (raw != null) {
                         art = downscaleIfNeeded(raw, 256);
                         lastLoadedArt = art;
                         artChanged = true;
-                    } else if (!TextUtils.isEmpty(artUriStr) && (sigChanged || maybeArtChanged)) {
+                    } else if (!TextUtils.isEmpty(artUriStr) && (sigChanged || maybeArtChanged || lastLoadedArt == null)) {
                         art = null;
                         lastLoadedArt = null;
                         artChanged = true;
                         loadArtFromUriAsync(artSig, artUriStr, pkg, title, artist, album, dur, playing, pos, speed);
-                    } else if (sigChanged) {
+                    } else if ("com.uestcit.jimu.music".equals(pkg) || sigChanged) {
                         art = null;
                         lastLoadedArt = null;
                         artChanged = true;
+                        loadArtFromUriAsync(artSig, "content://com.uestcit.jimu.music.artwork/cover", pkg, title, artist, album, dur, playing, pos, speed);
                     }
                 } else if (sigChanged) {
                     lastLoadedArt = null;
@@ -266,48 +333,72 @@ public class DimMediaListenerService extends NotificationListenerService {
             boolean playing,
             long pos,
             float speed) {
-        artExec.execute(() -> {
+        ensureArtExec().execute(() -> {
             Bitmap loaded = null;
             try {
                 Uri uri = Uri.parse(uriStr);
                 String scheme = uri.getScheme();
                 if ("content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme)) {
-                    BitmapFactory.Options bounds = new BitmapFactory.Options();
-                    bounds.inJustDecodeBounds = true;
-                    try (InputStream is = getContentResolver().openInputStream(uri)) {
-                        if (is != null) BitmapFactory.decodeStream(is, null, bounds);
-                    }
-                    int sample = 1;
-                    int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
-                    while (maxDim / sample > 512) {
-                        sample *= 2;
-                    }
-                    BitmapFactory.Options opts = new BitmapFactory.Options();
-                    opts.inSampleSize = sample;
-                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
-                    try (InputStream is = getContentResolver().openInputStream(uri)) {
-                        if (is != null) {
-                            Bitmap raw = BitmapFactory.decodeStream(is, null, opts);
-                            if (raw != null) {
-                                loaded = downscaleIfNeeded(raw, 256);
-                            }
-                        }
-                    }
+                    loaded = decodeStreamWithDownscale(() -> getContentResolver().openInputStream(uri), 256);
+                } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                    LogUtils.d(TAG, "Ignoring remote cover URI (offline system UID): " + uriStr);
                 }
             } catch (Throwable t) {
                 LogUtils.w(TAG, "loadArtFromUri failed uri=" + uriStr + ": " + t.getMessage());
+            }
+            // Fallback: if online art failed or was null, and source is jimu music, probe content provider
+            if (loaded == null && "com.uestcit.jimu.music".equals(pkg) && !"content://com.uestcit.jimu.music.artwork/cover".equals(uriStr)) {
+                try {
+                    Uri cpUri = Uri.parse("content://com.uestcit.jimu.music.artwork/cover");
+                    loaded = decodeStreamWithDownscale(() -> getContentResolver().openInputStream(cpUri), 256);
+                } catch (Throwable t) {
+                    LogUtils.w(TAG, "fallback to jimu artwork provider failed: " + t.getMessage());
+                }
             }
             if (loaded != null) {
                 final Bitmap finalArt = loaded;
                 main.post(() -> {
                     if (expectedSig.equals(lastArtSignature)) {
                         lastLoadedArt = finalArt;
-                        DimDataHub.get().updateMediaSession(
-                                pkg, title, artist, album, dur, playing, pos, speed, finalArt, true, null);
+                        DimDataHub.get().updateCoverArt(pkg, finalArt);
                     }
                 });
             }
         });
+    }
+
+    private interface StreamSupplier {
+        InputStream get() throws Exception;
+    }
+
+    private Bitmap decodeStreamWithDownscale(StreamSupplier supplier, int maxPx) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream is = supplier.get()) {
+                if (is == null) return null;
+                BitmapFactory.decodeStream(is, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sample > (maxPx * 2)) {
+                sample *= 2;
+            }
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            try (InputStream is = supplier.get()) {
+                if (is == null) return null;
+                Bitmap raw = BitmapFactory.decodeStream(is, null, opts);
+                if (raw != null) {
+                    return downscaleIfNeeded(raw, maxPx);
+                }
+            }
+        } catch (Throwable t) {
+            LogUtils.w(TAG, "decodeStreamWithDownscale failed: " + t.getMessage());
+        }
+        return null;
     }
 
     private static Bitmap downscaleIfNeeded(Bitmap src, int maxPx) {

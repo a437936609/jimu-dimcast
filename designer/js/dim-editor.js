@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 领克 820A 仪表 DIM（1920×720）开放主题可视化工作台。
  * - 纯前端运行（零上传 / 零 CDN），依赖本地 JSZip + dim-schema/presets/preview-renderer
  * - 导出格式对齐 com.uestcit.jimu.dimcast（schema: "dim-theme/v1"）
@@ -26,18 +26,18 @@ import {
   isAmbientAnimationAllowed,
   isParkVideoAllowed,
   validateDimTheme,
-} from "./dim-schema.js";
+} from "./dim-schema.js?v=td202612";
 import {
   DIM_WIDGET_BLOCKS,
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
-} from "./dim-presets.js";
+} from "./dim-presets.js?v=td202612";
 import {
   renderDimPreviewPngBytes,
   renderDimToCanvas,
-} from "./dim-preview-renderer.js";
-import { buildXtzBlob } from "./xtz-export.js";
+} from "./dim-preview-renderer.js?v=td202612";
+import { buildXtzBlob } from "./xtz-export.js?v=td202612";
 
 function escAttr(val) {
   return String(val ?? "")
@@ -886,6 +886,40 @@ export function initDimEditor(opts = {}) {
           </div>
         </div>
       </div>
+      <details class="dim-ed-sim-more" style="margin-top:6px;">
+        <summary style="cursor:pointer;font-size:12px;color:#94a3b8;">展开 Phase 3–6 全量车况模拟（车灯 / 门窗锁 / 胎压 / HVAC / 告警 / 座椅 / TSR / 手动档）</summary>
+        <div class="dim-ed-sim-grid" style="margin-top:6px;">
+          <label class="dim-ed-check"><input type="checkbox" id="simLeftTurn" ${sim.lightLeftTurn ? "checked" : ""}/>左转</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simRightTurn" ${sim.lightRightTurn ? "checked" : ""}/>右转</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simHazard" ${sim.hazard ? "checked" : ""}/>双闪</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simHighBeam" ${sim.lightHighBeam ? "checked" : ""}/>远光</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simLowBeam" ${sim.lightLowBeam ? "checked" : ""}/>近光</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simPosLamp" ${sim.lightPosition ? "checked" : ""}/>示廓</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simFogF" ${sim.lightFogFront ? "checked" : ""}/>前雾</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simFogR" ${sim.lightFogRear ? "checked" : ""}/>后雾</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simDoorOpen" ${sim.doorOpen ? "checked" : ""}/>车门开</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simWinOpen" ${sim.windowOpen ? "checked" : ""}/>车窗开</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simLocked" ${sim.allLocked ? "checked" : ""}/>已落锁</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simSunroof" ${sim.sunroofOpen ? "checked" : ""}/>天窗开</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simBelt" ${sim.beltUnbuckled ? "checked" : ""}/>未系带</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simCharge" ${sim.chargeConnected ? "checked" : ""}/>充电枪</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simWarn" ${sim.warnCoolantHigh ? "checked" : ""}/>水温警</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simHdc" ${sim.hdc ? "checked" : ""}/>HDC</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simSteerHeat" ${sim.steeringHeat ? "checked" : ""}/>盘热</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simSpeeding" ${sim.speeding ? "checked" : ""}/>超速</label>
+          <div class="dim-ed-field"><label>AutoHold</label><select id="simAutoHold"><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
+          <div class="dim-ed-field"><label>ESC</label><select id="simEsc"><option value="正常" ${sim.escMode==="正常"?"selected":""}>正常</option><option value="运动" ${sim.escMode==="运动"?"selected":""}>运动</option><option value="关闭" ${sim.escMode==="关闭"?"selected":""}>关闭</option></select></div>
+          <div class="dim-ed-field"><label>WPC</label><select id="simWpc"><option value="-1" ${sim.wpcState===-1?"selected":""}>未探测</option><option value="0" ${sim.wpcState===0?"selected":""}>待机</option><option value="1" ${sim.wpcState===1?"selected":""}>充电中</option><option value="2" ${sim.wpcState===2?"selected":""}>充满</option><option value="3" ${sim.wpcState===3?"selected":""}>异物警</option></select></div>
+          <div class="dim-ed-field"><label>TSR限速</label><input type="number" id="simSpeedLim" min="0" max="150" value="${sim.speedLimit||0}"/></div>
+          <div class="dim-ed-field"><label>左前胎压</label><input type="number" id="simTireFL" min="0" max="400" value="${sim.tireFL??242}"/></div>
+          <div class="dim-ed-field"><label>胎压警</label><select id="simTireWarn"><option value="0" ${sim.tireWarnLevel===0?"selected":""}>正常</option><option value="1" ${sim.tireWarnLevel===1?"selected":""}>轻</option><option value="2" ${sim.tireWarnLevel===2?"selected":""}>重</option><option value="3" ${sim.tireWarnLevel===3?"selected":""}>故障</option></select></div>
+          <div class="dim-ed-field"><label>主热档</label><input type="number" id="simSeatHD" min="0" max="4" value="${sim.seatHeatDriver||0}"/></div>
+          <div class="dim-ed-field"><label>主风档</label><input type="number" id="simSeatVD" min="0" max="4" value="${sim.seatVentDriver||0}"/></div>
+          <div class="dim-ed-field"><label>AQI内</label><input type="number" id="simAqiIn" min="0" max="500" value="${sim.aqiIndoor||16}"/></div>
+          <div class="dim-ed-field"><label>空调温</label><input type="number" id="simHvacT" min="16" max="32" step="0.5" value="${sim.hvacTempDriver||22}"/></div>
+          <div class="dim-ed-field"><label>手动档</label><select id="simManualGear">${["", "1", "2", "3", "4", "5", "6", "7", "8"].map((g) => `<option value="${g}" ${sim.gear===g?"selected":""}>${g ? "M"+g : "自动"}</option>`).join("")}</select></div>
+        </div>
+      </details>
     `;
 
     el.querySelectorAll("[data-scen]").forEach((btn) => {
@@ -938,6 +972,37 @@ export function initDimEditor(opts = {}) {
     el.querySelector("#simCross")?.addEventListener("change", (e) => { sim.crossViewShowing = e.target.checked; renderCanvas(); });
     el.querySelector("#simMusic")?.addEventListener("change", (e) => { sim.musicActive = e.target.checked; sim.playing = e.target.checked; renderCanvas(); });
     el.querySelector("#simAmapCast")?.addEventListener("change", (e) => { sim.amapPresenting = e.target.checked; renderCanvas(); });
+    const bindSimBool = (id, key) => el.querySelector(`#${id}`)?.addEventListener("change", (e) => { sim[key] = e.target.checked; renderCanvas(); });
+    const bindSimNum = (id, key) => el.querySelector(`#${id}`)?.addEventListener("input", (e) => { sim[key] = Number(e.target.value) || 0; renderCanvas(); });
+    bindSimBool("simLeftTurn", "lightLeftTurn");
+    bindSimBool("simRightTurn", "lightRightTurn");
+    bindSimBool("simHazard", "hazard");
+    bindSimBool("simHighBeam", "lightHighBeam");
+    bindSimBool("simLowBeam", "lightLowBeam");
+    bindSimBool("simPosLamp", "lightPosition");
+    bindSimBool("simFogF", "lightFogFront");
+    bindSimBool("simFogR", "lightFogRear");
+    bindSimBool("simDoorOpen", "doorOpen");
+    bindSimBool("simWinOpen", "windowOpen");
+    bindSimBool("simLocked", "allLocked");
+    bindSimBool("simSunroof", "sunroofOpen");
+    bindSimBool("simBelt", "beltUnbuckled");
+    bindSimBool("simCharge", "chargeConnected");
+    bindSimBool("simWarn", "warnCoolantHigh");
+    bindSimBool("simHdc", "hdc");
+    bindSimBool("simSteerHeat", "steeringHeat");
+    bindSimBool("simSpeeding", "speeding");
+    el.querySelector("#simAutoHold")?.addEventListener("change", (e) => { sim.autoHold = Number(e.target.value); renderCanvas(); });
+    el.querySelector("#simEsc")?.addEventListener("change", (e) => { sim.escMode = e.target.value; renderCanvas(); });
+    el.querySelector("#simWpc")?.addEventListener("change", (e) => { sim.wpcState = Number(e.target.value); renderCanvas(); });
+    el.querySelector("#simTireWarn")?.addEventListener("change", (e) => { sim.tireWarnLevel = Number(e.target.value); renderCanvas(); });
+    el.querySelector("#simManualGear")?.addEventListener("change", (e) => { if (e.target.value) { sim.gear = e.target.value; renderCanvas(); } });
+    bindSimNum("simSpeedLim", "speedLimit");
+    bindSimNum("simTireFL", "tireFL");
+    bindSimNum("simSeatHD", "seatHeatDriver");
+    bindSimNum("simSeatVD", "seatVentDriver");
+    bindSimNum("simAqiIn", "aqiIndoor");
+    bindSimNum("simHvacT", "hvacTempDriver");
   }
 
   async function renderCanvas() {
@@ -965,6 +1030,14 @@ export function initDimEditor(opts = {}) {
 
     const bgCanvas = document.createElement("canvas");
     bgCanvas.className = "dim-ed-bg-canvas";
+    bgCanvas.addEventListener("click", () => {
+      if (selectedPath.length > 0) {
+        selectedPath = [];
+        renderLeftLayers();
+        if (rightTab === "props") renderRightProps();
+        void renderCanvas();
+      }
+    });
     box.appendChild(bgCanvas);
     await renderDimToCanvas(bgCanvas, {
       model,
@@ -1396,6 +1469,8 @@ export function initDimEditor(opts = {}) {
                  <div class="dim-ed-field"><label>X</label><input id="dcv_x" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.x ?? ""}"/></div>
                  <div class="dim-ed-field"><label>Y</label><input id="dcv_y" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.y ?? ""}"/></div>
                  <div class="dim-ed-field"><label>宽 W</label><input id="dcv_w" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.w ?? ""}"/></div>
+                 <div class="dim-ed-field"><label>高 H</label><input id="dcv_h" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.h ?? ""}"/></div>
+                 <div class="dim-ed-field"><label>透明度</label><input id="dcv_alpha" type="number" step="0.05" min="0" max="1" placeholder="保持" value="${target.adjustWhen?.crossView?.alpha ?? ""}"/></div>
                </div>
              </div>`
           : ""
@@ -1479,7 +1554,7 @@ export function initDimEditor(opts = {}) {
 
     const mergeCross = () => {
       const cv = { ...(target.adjustWhen?.crossView || {}) };
-      ["x", "y", "w"].forEach((k) => {
+      ["x", "y", "w", "h", "alpha"].forEach((k) => {
         const raw = pane.querySelector(`#dcv_${k}`)?.value ?? "";
         if (raw === "") delete cv[k]; else cv[k] = Number(raw);
       });
@@ -1491,7 +1566,7 @@ export function initDimEditor(opts = {}) {
       renderCanvas();
       notifyDirty();
     };
-    ["x", "y", "w"].forEach((k) => pane.querySelector(`#dcv_${k}`)?.addEventListener("input", mergeCross));
+    ["x", "y", "w", "h", "alpha"].forEach((k) => pane.querySelector(`#dcv_${k}`)?.addEventListener("input", mergeCross));
   }
 
   function renderRightPalette() {
@@ -1510,9 +1585,38 @@ export function initDimEditor(opts = {}) {
         ${TOKEN_PALETTE_KEYS.map((k) => `<div class="dim-ed-field"><label>${escAttr(k.label)} ($${k.key})</label>${buildArgbRowHtml(`dtok_${k.key}`, tok[k.key] || "")}</div>`).join("")}
       </div>
       <div class="dim-ed-section">
-        <div class="dim-ed-section-head"><span>驾驶模式联动色 (driveModeTokens)</span><span class="dim-ed-tag">dimcast 1.3+</span></div>
-        <p class="dim-ed-hint">呼应原厂 IDimMenuInteraction：切 ECO/SPORT/SNOW 时自动替换 $accent 强调色。</p>
+        <div class="dim-ed-section-head"><span>驾驶模式联动色 (driveModeTokens)</span><span class="dim-ed-tag">dimcast 1.5.6+</span></div>
+        <p class="dim-ed-hint">呼应原厂 IDimMenuInteraction：切任意驾驶模式时自动替换 $accent 强调色。</p>
         ${["ECO", "COMFORT", "SPORT", "SNOW", "OFFROAD"].map((m) => `<div class="dim-ed-field"><label>${m} 模式 $accent</label>${buildArgbRowHtml(`ddm_${m}`, dmTok[m]?.accent || "")}</div>`).join("")}
+        <details style="margin-top:6px;">
+          <summary style="cursor:pointer;font-size:12px;color:#94a3b8;">展开全部 ${DRIVE_MODES.length} 个驾驶模式</summary>
+          ${DRIVE_MODES.filter((m) => !["ECO", "COMFORT", "SPORT", "SNOW", "OFFROAD"].includes(m)).map((m) => `<div class="dim-ed-field"><label>${m} 模式 $accent</label>${buildArgbRowHtml(`ddm_${m.replace(/[^A-Za-z0-9_]/g, "_")}`, dmTok[m]?.accent || "")}</div>`).join("")}
+        </details>
+      </div>
+      <div class="dim-ed-section">
+        <div class="dim-ed-section-head"><span>资产管理与体积预算</span><span class="dim-ed-tag">${assets.size} 项</span></div>
+        ${(() => {
+          const refs = new Set();
+          const bg = model.themeMode?.background || {};
+          for (const k of ["daySrc", "nightSrc", "parkVideoSrc"]) if (bg[k]) refs.add(bg[k]);
+          for (const fp of Object.values(model.fonts || {})) if (fp) refs.add(fp);
+          const scan = (arr) => (arr || []).forEach((l) => { if (l?.src) refs.add(l.src); if (l?.children) scan(l.children); });
+          scan(model.themeMode?.layers);
+          scan(model.mapOverlayMode?.layers);
+          let totalBytes = 0;
+          const rows = [];
+          for (const [rel, u8] of assets.entries()) {
+            const sz = u8?.byteLength || 0;
+            totalBytes += sz;
+            const orphan = !refs.has(rel);
+            rows.push(`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:3px 0;border-bottom:1px solid rgba(148,163,184,.12);">
+              <span title="${escAttr(rel)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${orphan ? "⚠ " : ""}${escAttr(rel)} (${(sz / 1024).toFixed(1)} KB)${orphan ? " · 未引用" : ""}</span>
+              <button type="button" class="ghost dim-ed-btn-sm" data-del-asset="${escAttr(rel)}">删</button>
+            </div>`);
+          }
+          const head = `<div class="dim-ed-hint">总计 ${(totalBytes / 1048576).toFixed(2)} MB（JSON 上限 256 KB · 单图 8 MB · 字体 4 MB · 视频 24 MB）</div>`;
+          return head + (rows.length ? rows.join("") : '<div class="dim-ed-hint">暂无上传资产</div>');
+        })()}
       </div>
       <div class="dim-ed-section">
         <div class="dim-ed-section-head"><span>能力声明与元信息</span></div>
@@ -1538,14 +1642,27 @@ export function initDimEditor(opts = {}) {
         notifyDirty();
       });
     });
-    ["ECO", "COMFORT", "SPORT", "SNOW", "OFFROAD"].forEach((m) => {
-      wireArgbRow(pane, `ddm_${m}`, (v) => {
+    DRIVE_MODES.forEach((m) => {
+      const domKey = m.replace(/[^A-Za-z0-9_]/g, "_");
+      wireArgbRow(pane, `ddm_${domKey}`, (v) => {
         if (!model.driveModeTokens) model.driveModeTokens = {};
         if (v) model.driveModeTokens[m] = { ...(model.driveModeTokens[m] || {}), accent: v };
         else if (model.driveModeTokens[m]) {
           delete model.driveModeTokens[m].accent;
           if (!Object.keys(model.driveModeTokens[m]).length) delete model.driveModeTokens[m];
         }
+        renderCanvas();
+        notifyDirty();
+      });
+    });
+    pane.querySelectorAll("[data-del-asset]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const rel = b.getAttribute("data-del-asset");
+        if (!rel) return;
+        assets.delete(rel);
+        const url = assetUrls.get(rel);
+        if (url) { try { URL.revokeObjectURL(url); } catch {} assetUrls.delete(rel); }
+        renderRightPalette();
         renderCanvas();
         notifyDirty();
       });
@@ -1670,6 +1787,11 @@ export function initDimEditor(opts = {}) {
       await openThreeViewModal();
       return;
     }
+    const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
+    if (!rawCode) {
+      setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
+      return;
+    }
     const files = buildDimFilesMap();
     const prev = await renderDimPreviewPngBytes({
       model,
@@ -1698,6 +1820,11 @@ export function initDimEditor(opts = {}) {
     if (!val.ok) {
       setStatus(`导出已阻止：${val.errors[0]}`, "err");
       await openThreeViewModal();
+      return;
+    }
+    const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
+    if (!rawCode) {
+      setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
       return;
     }
     const dimFiles = await buildDimFilesWithPreview();
@@ -1965,6 +2092,7 @@ export function initDimEditor(opts = {}) {
     if (!info.layer) return;
     if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "ArrowUp" || ev.key === "ArrowDown") {
       ev.preventDefault();
+      if (!ev.repeat) pushUndo();
       const dx = ev.key === "ArrowLeft" ? -step : ev.key === "ArrowRight" ? step : 0;
       const dy = ev.key === "ArrowUp" ? -step : ev.key === "ArrowDown" ? step : 0;
       if (info.layer.type === "svg_path") info.layer.pathData = translateSvgPath(info.layer.pathData, dx, dy);
@@ -2093,4 +2221,3 @@ export function initDimEditor(opts = {}) {
     }),
   };
 }
-

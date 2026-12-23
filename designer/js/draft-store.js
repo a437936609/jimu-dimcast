@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 主题设计器本机草稿：localStorage 为主，超配额时降级只存元数据。
  * 键：theme-designer:draft:v1
  */
@@ -8,6 +8,7 @@ const KEY = "theme-designer:draft:v1";
 const IDB_NAME = "theme-designer-draft-v1";
 const IDB_STORE = "bin";
 const IDB_VIDEO_KEY = "wallpaperVideo";
+const IDB_NIGHT_VIDEO_KEY = "wallpaperNightVideo";
 const IDB_IMPORTED_RRO_KEY = "importedRro";
 const IDB_DIM_ASSETS_KEY = "dimAssets";
 const IDB_STANDALONE_DIM_ASSETS_KEY = "standaloneDimAssets";
@@ -91,6 +92,47 @@ export async function clearDraftVideo() {
   } catch {
     /* ignore */
   }
+}
+
+export async function saveDraftNightVideo(bytes) {
+  const db = await openDraftIdb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    const store = tx.objectStore(IDB_STORE);
+    if (!bytes || (bytes.byteLength !== undefined && bytes.byteLength === 0)) {
+      store.delete(IDB_NIGHT_VIDEO_KEY);
+    } else {
+      const u8 = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array(bytes);
+      store.put(u8.slice().buffer, IDB_NIGHT_VIDEO_KEY);
+    }
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error("idb write night video failed")); };
+  });
+}
+
+export async function loadDraftNightVideo() {
+  try {
+    const db = await openDraftIdb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(IDB_NIGHT_VIDEO_KEY);
+      req.onsuccess = () => {
+        db.close();
+        const v = req.result;
+        if (!v) return resolve(null);
+        if (v instanceof ArrayBuffer) resolve(v);
+        else if (v instanceof Uint8Array) resolve(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+        else resolve(null);
+      };
+      req.onerror = () => { db.close(); reject(req.error || new Error("idb read night video failed")); };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearDraftNightVideo() {
+  try { await saveDraftNightVideo(null); } catch { /* ignore */ }
 }
 
 /**
@@ -421,53 +463,45 @@ export function serializeMaps({
   userNight,
   userRro,
   wallpaperBytes,
+  wallpaperNightBytes,
   wallpaperVideoBytes,
+  wallpaperNightVideoBytes,
 }) {
-  // MP4 一律走 IndexedDB（saveDraftVideo）；此处只留小文件兼容旧草稿回读
-  let wallpaperVideoB64 = null;
-  if (wallpaperVideoBytes) {
-    const u8 =
-      wallpaperVideoBytes instanceof ArrayBuffer
-        ? new Uint8Array(wallpaperVideoBytes)
-        : wallpaperVideoBytes;
-    if (u8.length > 0 && u8.length <= 512 * 1024) {
-      wallpaperVideoB64 = u8ToB64(u8);
-    }
-  }
+  const encodeSmallVideo = (bytes) => {
+    if (!bytes) return null;
+    const u8 = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
+    return u8.length > 0 && u8.length <= 512 * 1024 ? u8ToB64(u8) : null;
+  };
+  const encodeBuf = (bytes) => {
+    if (!bytes) return null;
+    return bytes instanceof ArrayBuffer ? u8ToB64(new Uint8Array(bytes)) : u8ToB64(bytes);
+  };
   return {
     userNotnight: mapToObj(userNotnight),
     userNight: mapToObj(userNight),
     userRro: mapToObj(userRro),
-    wallpaperB64:
-      wallpaperBytes instanceof ArrayBuffer
-        ? u8ToB64(new Uint8Array(wallpaperBytes))
-        : wallpaperBytes
-          ? u8ToB64(wallpaperBytes)
-          : null,
-    wallpaperVideoB64,
-    wallpaperVideoInIdb: !!(
-      wallpaperVideoBytes &&
-      (wallpaperVideoBytes.byteLength || wallpaperVideoBytes.length)
-    ),
+    wallpaperB64: encodeBuf(wallpaperBytes),
+    wallpaperNightB64: encodeBuf(wallpaperNightBytes),
+    wallpaperVideoB64: encodeSmallVideo(wallpaperVideoBytes),
+    wallpaperNightVideoB64: encodeSmallVideo(wallpaperNightVideoBytes),
+    wallpaperVideoInIdb: !!(wallpaperVideoBytes && (wallpaperVideoBytes.byteLength || wallpaperVideoBytes.length)),
+    wallpaperNightVideoInIdb: !!(wallpaperNightVideoBytes && (wallpaperNightVideoBytes.byteLength || wallpaperNightVideoBytes.length)),
   };
 }
 
 export function deserializeMaps(draft) {
+  const decodeBuf = (b64) => {
+    if (!b64) return null;
+    const u8 = b64ToU8(b64);
+    return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  };
   return {
     userNotnight: objToMap(draft.userNotnight),
     userNight: objToMap(draft.userNight),
     userRro: objToMap(draft.userRro),
-    wallpaperBytes: (() => {
-      if (!draft.wallpaperB64) return null;
-      // 必须 slice 出精确视图，避免 .buffer 带上更大底层缓冲导致解码失败
-      const u8 = b64ToU8(draft.wallpaperB64);
-      return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
-    })(),
-    wallpaperVideoBytes: (() => {
-      if (!draft.wallpaperVideoB64) return null;
-      const u8 = b64ToU8(draft.wallpaperVideoB64);
-      return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
-    })(),
+    wallpaperBytes: decodeBuf(draft.wallpaperB64),
+    wallpaperNightBytes: decodeBuf(draft.wallpaperNightB64),
+    wallpaperVideoBytes: decodeBuf(draft.wallpaperVideoB64),
+    wallpaperNightVideoBytes: decodeBuf(draft.wallpaperNightVideoB64),
   };
 }
-

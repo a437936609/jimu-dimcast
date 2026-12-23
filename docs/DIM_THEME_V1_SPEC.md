@@ -1,6 +1,6 @@
 # `dim-theme/v1` 开放式仪表主题开发者规范
 
-适用于领克 820A（`dcy11_a1`，Android 9 SDK 28，`Display 1` HDMI `1920×720`）积木仪表投屏引擎（`com.uestcit.jimu.dimcast ≥ 1.3.0`，向后兼容 `1.1.0+`）。
+适用于领克 820A（`dcy11_a1`，Android 9 SDK 28，`Display 1` HDMI `1920×720`）积木仪表投屏引擎（`com.uestcit.jimu.dimcast ≥ 1.5.6`，向后兼容 `1.3.0+`）。
 
 ## 1. 双格式封装结构
 
@@ -63,6 +63,7 @@
     "layers": []
   },
   "mapOverlayMode": {
+    "viewport": { "x": 360, "y": 0, "w": 1200, "h": 720, "borderRadius": 24, "dimScrim": 0.1 },
     "layers": []
   }
 }
@@ -84,12 +85,18 @@
 | `vehicle_gauge` | 270° 弧形仪表 | `valueBind`, `min`, `max`, `strokeWidth`, `size`, `format`, `font`, `color`, `highlightColor`, `warnThreshold`, `warnDirection`, `warnColor`, `warnWhen` |
 | `spectrum` | 音频频谱条 | `color`, `highlightColor`（行车/非 P 档自动静帧） |
 | `navi_arrow` | 导航转向箭头 | 自动解析 `ecarx.naviservice` 下发的 `arrowSvg`（无 SVG 时回退矢量箭头）, `highlightColor` |
+| `map` | 导航地图镂空开窗 | 投屏时在全屏主题态镂空透出高德地图，`radius`, `borderColor`, `borderWidth`, `src`（占位图） |
 | `svg_path` | 矢量线/图形 | `pathData`, `strokeColor`, `strokeWidth`, `color`, `alpha` |
 | `image` | 静态贴图 | `src`（如 `assets/badge.png`）, `alpha` |
 | `shape` | 圆角矩形/底框 | `background`, `borderColor`, `borderWidth`, `radius`, `warnWhen`, `warnColor` |
 | `group` | 容器（最大嵌套 4 层） | `children[]`（子坐标相对于组左上角） |
 
+> 所有图层均支持可选 `"hidden": true` 在预览与车机渲染中临时隐藏（同时跳过 `TightBounds` 计算）。
+
 ## 5. 可用模板变量（`{{token}}`）与数值绑定（`valueBind`）
+
+> [!TIP]
+> 完整信号量纲、底层 VHAL / AdaptAPI 属性映射、采样模式与实车避坑细节请参阅 **[领克 820A 车载全量信号字典与读取规范](VEHICLE_SIGNALS_REFERENCE.md)**。
 
 - **音乐 / 歌词**：`music.title`、`music.artist`、`music.album`、`music.sourcePkg`、`music.progressPct`*、`lyric.curr`、`lyric.prev`、`lyric.next`、`lyric.trans`、`lyric.progressPct`*
 - **时间**：`time.hhmm`、`time.date`
@@ -99,6 +106,11 @@
 - **空调 / 空气质量（AQI / PM2.5 / CO₂）**：`vehicle.aqiAmbient`*、`vehicle.aqiIndoor`*、`vehicle.aqiAmbientLevel`、`vehicle.aqiIndoorLevel`、`vehicle.pm25Ambient`*、`vehicle.pm25Indoor`*、`vehicle.co2Indoor`*、`vehicle.rain`*、`vehicle.hvacPower`、`vehicle.hvacAuto`、`vehicle.hvacFan`*、`vehicle.hvacCirc`、`vehicle.hvacTempDriver`*、`vehicle.hvacTempPass`*
 - **能耗 / 行程 / 油温（`ITripData` + VHAL）**：`vehicle.rangeFuelKm`*、`vehicle.rangeEvKm`*、`vehicle.avgFuel`*、`vehicle.avgEle`*、`vehicle.avgFeedback`*、`vehicle.tripFuel`*、`vehicle.tripEle`*、`vehicle.tripDistKm`*、`vehicle.tripDistDayKm`*、`vehicle.tripElePct`*、`vehicle.oilTemp`*（VHAL `ENGINE_OIL_TEMP 0x11600304`，**独立于水温**）、`vehicle.chargeRate`*（VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`）、`vehicle.chargeConnected`
 - **动态 / 安全警示（`ISensor` 扩展）**：`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.engineState`、`vehicle.ignitionState`、`vehicle.oilLevel`、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.warnFuelLow`、`vehicle.warnEvLow`、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnActive`
+- **车灯 / 底盘 / 舒适 / TSR / 网联（Phase 6 实车拓展）**：
+  - **车灯与双闪**：`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`
+  - **底盘辅助与限速**：`vehicle.autoHold`、`vehicle.escMode`、`vehicle.hdc`、`vehicle.speedLimit`*、`vehicle.speeding`
+  - **舒适与车身电气**：`vehicle.seatHeatDriver`*、`vehicle.seatHeatPass`*、`vehicle.seatVentDriver`*、`vehicle.seatVentPass`*、`vehicle.steeringHeat`、`vehicle.sunroofPos`*、`vehicle.sunroofOpen`、`vehicle.wpcState`
+  - **网联与手机互联**：`vehicle.cellularSignal`*、`vehicle.phoneConnected`、`vehicle.phoneBatteryPct`*
 - 带 `*` 号的字段同时支持作为 `progress` / `vehicle_gauge` 的 `valueBind`。
 
 ## 6. 条件渲染（`when` / `warnWhen`）与路口放大图避让（`adjustWhen`）
@@ -119,7 +131,28 @@
   "driveMode": "SPORT,POWER",
   "beltUnbuckled": false,
   "charging": false,
-  "warnActive": false
+  "warnActive": false,
+  "lightLeftTurn": false,
+  "lightRightTurn": false,
+  "hazard": false,
+  "lightHighBeam": false,
+  "lightLowBeam": false,
+  "lightPosition": false,
+  "lightFogFront": false,
+  "lightFogRear": false,
+  "autoHold": false,
+  "escSport": false,
+  "hdc": false,
+  "seatHeatActive": false,
+  "seatVentActive": false,
+  "steeringHeat": false,
+  "sunroofOpen": false,
+  "speeding": false,
+  "wpcCharging": false,
+  "handbrake": false,
+  "allLocked": false,
+  "engineRunning": false,
+  "phoneConnected": false
 },
 "adjustWhen": { "crossView": { "x": 510, "w": 750, "alpha": 0.9 } }
 ```
@@ -128,6 +161,6 @@
 
 ## 7. 安全硬门禁（主题 JSON 不可绕过）
 
-- `parkVideoSrc` 静音循环视频采用 **fail-closed** 策略：仅在 `effectiveMode == THEME && gear == "P" && speed <= 0.5 km/h` 时允许运行；档位未知、离 P 或车速 > 0.5 km/h 立即停止并释放 `MediaPlayer`。
+- `parkVideoSrc` 静音循环视频采用 **fail-closed** 策略：仅在 `effectiveMode == THEME && gear == "P" && 0 <= speed <= 0.5 km/h` 且速度与档位时间戳新鲜（≤ `3.5s`）时允许运行；速度未知（`NaN`）、信号陈旧、档位未知/离 P 或车速 > 0.5 km/h 立即停止并释放 `MediaPlayer`。
 - `cover_art` 旋转与 `spectrum` 频谱动画同样在行车/非 P 档下自动停转或静帧。
 - 夜间模式下自动叠加系统压暗系数（`nightDimFactor`，默认 `0.58`，用户可在设置端 `30%..100%` 微调）。

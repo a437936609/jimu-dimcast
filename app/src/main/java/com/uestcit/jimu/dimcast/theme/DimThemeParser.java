@@ -63,11 +63,27 @@ public final class DimThemeParser {
         JSONObject overlayMode = root.optJSONObject("mapOverlayMode");
         List<DimThemeModel.LayerSpec> overlayLayers = parseLayers(
                 overlayMode != null ? overlayMode.optJSONArray("layers") : null, 0);
+        DimThemeModel.ViewportSpec overlayViewport = parseViewport(
+                overlayMode != null ? overlayMode.optJSONObject("viewport") : null, width, height);
 
         return new DimThemeModel(
                 schema, id, name, author, version,
                 width, height, supportsTheme, supportsOverlay,
-                dayTokens, nightTokens, driveModeTokens, fonts, bg, themeLayers, overlayLayers);
+                dayTokens, nightTokens, driveModeTokens, fonts, bg, themeLayers, overlayLayers, overlayViewport);
+    }
+
+    private static DimThemeModel.ViewportSpec parseViewport(JSONObject obj, int canvasW, int canvasH) {
+        if (obj == null) return null;
+        int w = obj.optInt("w", 0);
+        int h = obj.optInt("h", 0);
+        if (w <= 0 || h <= 0) return null;
+        int x = clamp(obj.optInt("x", 0), 0, canvasW);
+        int y = clamp(obj.optInt("y", 0), 0, canvasH);
+        int clampedW = clamp(w, 1, canvasW);
+        int clampedH = clamp(h, 1, canvasH);
+        float radius = (float) obj.optDouble("borderRadius", obj.optDouble("radius", 0.0));
+        float scrim = (float) obj.optDouble("dimScrim", 0.0);
+        return new DimThemeModel.ViewportSpec(x, y, clampedW, clampedH, radius, scrim);
     }
 
     public static String sanitizeId(String raw) {
@@ -242,13 +258,18 @@ public final class DimThemeParser {
                     warnThreshold,
                     o.optString("warnDirection", "above").trim(),
                     o.optString("warnColor", "").trim(),
-                    warnWhen));
+                    warnWhen,
+                    o.optBoolean("hidden", false)));
         }
         return out;
     }
 
     private static DimThemeModel.ConditionSpec parseCondition(JSONObject o) {
         if (o == null) return null;
+        Boolean turnLeft = o.has("lightLeftTurn") ? Boolean.valueOf(o.optBoolean("lightLeftTurn"))
+                : (o.has("turnLeft") ? Boolean.valueOf(o.optBoolean("turnLeft")) : null);
+        Boolean turnRight = o.has("lightRightTurn") ? Boolean.valueOf(o.optBoolean("lightRightTurn"))
+                : (o.has("turnRight") ? Boolean.valueOf(o.optBoolean("turnRight")) : null);
         return new DimThemeModel.ConditionSpec(
                 o.has("musicActive") ? o.optBoolean("musicActive") : null,
                 o.has("playing") ? o.optBoolean("playing") : null,
@@ -264,7 +285,28 @@ public final class DimThemeParser {
                 o.optString("driveMode", ""),
                 o.has("beltUnbuckled") ? o.optBoolean("beltUnbuckled") : null,
                 o.has("charging") ? o.optBoolean("charging") : null,
-                o.has("warnActive") ? o.optBoolean("warnActive") : null);
+                o.has("warnActive") ? o.optBoolean("warnActive") : null,
+                turnLeft,
+                turnRight,
+                o.has("hazard") ? o.optBoolean("hazard") : null,
+                o.has("lightHighBeam") ? o.optBoolean("lightHighBeam") : null,
+                o.has("lightLowBeam") ? o.optBoolean("lightLowBeam") : null,
+                o.has("lightPosition") ? o.optBoolean("lightPosition") : null,
+                o.has("lightFogFront") ? o.optBoolean("lightFogFront") : null,
+                o.has("lightFogRear") ? o.optBoolean("lightFogRear") : null,
+                o.has("autoHold") ? o.optBoolean("autoHold") : null,
+                o.has("escSport") ? o.optBoolean("escSport") : null,
+                o.has("hdc") ? o.optBoolean("hdc") : null,
+                o.has("seatHeatActive") ? o.optBoolean("seatHeatActive") : null,
+                o.has("seatVentActive") ? o.optBoolean("seatVentActive") : null,
+                o.has("steeringHeat") ? o.optBoolean("steeringHeat") : null,
+                o.has("sunroofOpen") ? o.optBoolean("sunroofOpen") : null,
+                o.has("speeding") ? o.optBoolean("speeding") : null,
+                o.has("wpcCharging") ? o.optBoolean("wpcCharging") : null,
+                o.has("handbrake") ? o.optBoolean("handbrake") : null,
+                o.has("allLocked") ? o.optBoolean("allLocked") : null,
+                o.has("engineRunning") ? o.optBoolean("engineRunning") : null,
+                o.has("phoneConnected") ? o.optBoolean("phoneConnected") : null);
     }
 
     private static DimThemeModel.AdjustSpec parseAdjust(JSONObject o) {

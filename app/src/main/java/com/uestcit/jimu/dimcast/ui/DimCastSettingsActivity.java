@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,6 +31,7 @@ import android.widget.Toast;
 import com.uestcit.jimu.dimcast.R;
 import com.uestcit.jimu.dimcast.bridge.DimDataHub;
 import com.uestcit.jimu.dimcast.bridge.DimMediaListenerService;
+import com.uestcit.jimu.dimcast.bridge.DimVehicleObserver;
 import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 import com.uestcit.jimu.dimcast.data.DimPreferences;
 import com.uestcit.jimu.dimcast.mode.DimMode;
@@ -49,7 +51,7 @@ import java.util.Map;
  * Note: The open theme library (import / scan / preview / apply / delete) is unified in
  * {@code com.ecarx.thememanager}'s "仪表" tab.
  */
-public class DimCastSettingsActivity extends Activity {
+public class DimCastSettingsActivity extends Activity implements DimDataHub.Listener {
     private static final String THEME_MANAGER_PKG = "com.ecarx.thememanager";
     private static final String THEME_MANAGER_MAIN = "com.ecarx.thememanager.main.MainActivity";
 
@@ -98,6 +100,20 @@ public class DimCastSettingsActivity extends Activity {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private int statusRetryCount;
     private boolean suppressUiCallbacks;
+    private boolean refreshScheduled;
+    private int activeTabIndex;
+    private DimMode lastHighlightedMode;
+    private long lastRenderedCoverVer = -1L;
+    private final java.util.Map<TextView, String> chipStateCache = new java.util.HashMap<>();
+
+    private View tabOverviewPane;
+    private View tabDiagPane;
+    private View tabTunePane;
+    private TextView[] tabButtons = new TextView[3];
+    private final Runnable throttledRefresh = () -> {
+        refreshScheduled = false;
+        refreshStatusAndTelemetry();
+    };
 
     private final Map<DimMode, LinearLayout> modeCards = new EnumMap<>(DimMode.class);
     private final Map<DimMode, TextView> modeTags = new EnumMap<>(DimMode.class);
@@ -126,11 +142,46 @@ public class DimCastSettingsActivity extends Activity {
     private TextView tileNaviNext;
     private TextView tileNaviEta;
 
+    // Phase 6 expanded diagnostics
+    private TextView tilePower;
+    private TextView tileTsr;
+    private TextView tileLights;
+    private TextView tileChassis;
+    private TextView tileComfort;
+    private TextView tileNet;
+    private TextView tileWpc;
+    private TextView tileBus;
+    private TextView tileDigest;
+
+    // Extended diagnostics tab tiles (30+ signals previously hidden)
+    private TextView diagFuelEv;
+    private TextView diagTemps;
+    private TextView diagEnergyAvg;
+    private TextView diagTripBreakdown;
+    private TextView diagCharge;
+    private TextView diagAirQuality;
+    private TextView diagRain;
+    private TextView diagDynamics;
+    private TextView diagBelts;
+    private TextView diagWarnings;
+    private TextView diagHvacDetail;
+    private TextView diagNaviDetail;
+    private TextView diagWeather;
+    private TextView diagLyrics;
+
+    // Live media preview
+    private ImageView ivMediaCover;
+    private TextView tvMediaTitle;
+    private TextView tvMediaArtist;
+    private TextView tvMediaLyric;
+    private TextView tvMediaStatus;
+
     // Interactive controls
     private Switch swIdleFallbackTheme;
     private TextView overlayLyricWarn;
     private Switch swQuickBall;
     private Switch swCalibrator;
+    private Switch swDebugHud;
     private SliderHandle slOffsetX;
     private SliderHandle slOffsetY;
     private SliderHandle slFontScale;
@@ -157,17 +208,22 @@ public class DimCastSettingsActivity extends Activity {
         prefs = new DimPreferences(this);
         DimCastService.ensureStarted(this);
         setContentView(buildRootView());
+        DimMediaListenerService.ensureEnabled(this);
         syncControlsFromPrefs();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        DimDataHub.get().addListener(this);
+        DimCastService svc = DimCastService.getInstance();
+        if (svc != null) {
+            svc.setSettingsActive(true);
+        }
         syncControlsFromPrefs();
         refreshStatusAndTelemetry();
         statusRetryCount = 0;
         uiHandler.removeCallbacks(statusRefreshTask);
-        DimCastService svc = DimCastService.getInstance();
         long delay = (svc == null || !svc.hasDimDisplay()) ? 350L : 2000L;
         uiHandler.postDelayed(statusRefreshTask, delay);
     }
@@ -175,7 +231,21 @@ public class DimCastSettingsActivity extends Activity {
     @Override
     protected void onPause() {
         uiHandler.removeCallbacks(statusRefreshTask);
+        uiHandler.removeCallbacks(throttledRefresh);
+        refreshScheduled = false;
+        DimDataHub.get().removeListener(this);
+        DimCastService svc = DimCastService.getInstance();
+        if (svc != null) {
+            svc.setSettingsActive(false);
+        }
         super.onPause();
+    }
+
+    @Override
+    public void onDataChanged(boolean naviChanged) {
+        if (refreshScheduled) return;
+        refreshScheduled = true;
+        uiHandler.postDelayed(throttledRefresh, 200L);
     }
 
     private View buildRootView() {
@@ -189,9 +259,15 @@ public class DimCastSettingsActivity extends Activity {
         scroll.addView(root);
 
         root.addView(buildHeaderBar());
+        root.addView(buildTabBar());
+
+        // Tab 0: Overview & mode switch
+        LinearLayout overviewPane = new LinearLayout(this);
+        overviewPane.setOrientation(LinearLayout.VERTICAL);
+        tabOverviewPane = overviewPane;
 
         LinearLayout statusCard = makeCard(dp(16), dp(14));
-        addTopMargin(statusCard, dp(14));
+        addTopMargin(statusCard, dp(12));
         statusCard.addView(buildReadinessChipRow());
         View divider = new View(this);
         divider.setBackgroundColor(0xFF1A2639);
@@ -201,7 +277,16 @@ public class DimCastSettingsActivity extends Activity {
         divLp.bottomMargin = dp(10);
         statusCard.addView(divider, divLp);
         statusCard.addView(buildTelemetryTileRow());
-        root.addView(statusCard);
+
+        View div2 = new View(this);
+        div2.setBackgroundColor(0xFF1A2639);
+        LinearLayout.LayoutParams div2Lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        div2Lp.topMargin = dp(10);
+        div2Lp.bottomMargin = dp(8);
+        statusCard.addView(div2, div2Lp);
+        statusCard.addView(buildMediaPreviewRow());
+        overviewPane.addView(statusCard);
 
         LinearLayout modeCard = makeCard(dp(18), dp(16));
         addTopMargin(modeCard, dp(14));
@@ -217,12 +302,19 @@ public class DimCastSettingsActivity extends Activity {
         addModeCard(modeRow, DimMode.MAP_ONLY, "纯净高德", "仅投屏时显示纯高德", "MAP", false);
         addModeCard(modeRow, DimMode.MAP_OVERLAY, "地图+歌词", "仅投屏时叠加歌词", "LYRIC", false);
         addModeCard(modeRow, DimMode.THEME, "我的主题", "仅投 1920×720 主题", "THEME", true);
-        root.addView(modeCard);
+        overviewPane.addView(modeCard);
+        root.addView(overviewPane);
 
-        // Two-column main workspace: left = policy switches & permissions, right = fine-tune sliders
+        // Tab 1: Full signal diagnostics (30+ signals)
+        View diagPane = buildFullDiagnosticsPane();
+        tabDiagPane = diagPane;
+        root.addView(diagPane);
+
+        // Tab 2: Tuning, policies & permissions
         LinearLayout cols = new LinearLayout(this);
         cols.setOrientation(LinearLayout.HORIZONTAL);
-        addTopMargin(cols, dp(14));
+        addTopMargin(cols, dp(12));
+        tabTunePane = cols;
         root.addView(cols);
 
         // Left column: Display policy, permissions & pointer to Theme Store library
@@ -262,6 +354,10 @@ public class DimCastSettingsActivity extends Activity {
             prefs.setShowCalibrator(checked);
             notifyServiceApply();
         });
+        swDebugHud = addSwitchRow(switchBox, "仪表副屏叠加信号调试 HUD", "实车路测直接在仪表屏顶部叠加动力/灯光/底盘/门窗实时数据", checked -> {
+            prefs.setShowDebugHud(checked);
+            notifyServiceApply();
+        });
         policyCard.addView(switchBox);
 
         // Permissions row
@@ -277,7 +373,11 @@ public class DimCastSettingsActivity extends Activity {
         Button mediaBtn = makeButton("媒体读取授权", 0xFF1E293B, TEXT_PRI, false);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         mLp.leftMargin = dp(8);
-        mediaBtn.setOnClickListener(v -> openSettings(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        mediaBtn.setOnClickListener(v -> {
+            boolean ok = DimMediaListenerService.ensureEnabled(this);
+            refreshStatusAndTelemetry();
+            toast(ok ? "已自动授权通知与媒体监听" : "授权失败，请检查系统权限");
+        });
         permRow.addView(mediaBtn, mLp);
         policyCard.addView(permRow);
 
@@ -349,8 +449,90 @@ public class DimCastSettingsActivity extends Activity {
             notifyServiceApply();
         });
         tuneCard.addView(sliderBox);
-
+        switchTab(0);
         return scroll;
+    }
+
+    private View buildTabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        addTopMargin(bar, dp(14));
+        String[] labels = {"概览与控制", "全量信号诊断", "微调与权限"};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView tv = makeText(labels[i], 14, TEXT_PRI, true);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(18), dp(9), dp(18), dp(9));
+            tv.setClickable(true);
+            tv.setOnClickListener(v -> switchTab(idx));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            bar.addView(tv, lp);
+            tabButtons[i] = tv;
+        }
+        return bar;
+    }
+
+    private void switchTab(int idx) {
+        activeTabIndex = idx;
+        if (tabOverviewPane != null) tabOverviewPane.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
+        if (tabDiagPane != null) tabDiagPane.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        if (tabTunePane != null) tabTunePane.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < tabButtons.length; i++) {
+            TextView b = tabButtons[i];
+            if (b == null) continue;
+            boolean on = (i == idx);
+            b.setTextColor(on ? ACCENT : TEXT_SEC);
+            b.setBackground(roundRect(on ? ACCENT_DARK : BG_SURFACE, on ? ACCENT : BORDER_SURFACE, dp(1), dp(999)));
+        }
+    }
+
+    private View buildFullDiagnosticsPane() {
+        LinearLayout card = makeCard(dp(18), dp(16));
+        addTopMargin(card, dp(12));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(makeSectionHeader("全量车况与传感器诊断", "覆盖油电/能耗/行程/空气/踏板/安全带/警示灯/空调/导航/天气/多行歌词"),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button copyBtn = makeOutlineButton("复制诊断 JSON", ACCENT, 0x1A38BDF8);
+        copyBtn.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("dimcast-diag", DimDataHub.get().dumpDiagnosticsJson()));
+                toast("已复制完整诊断 JSON");
+            }
+        });
+        head.addView(copyBtn);
+        card.addView(head);
+
+        LinearLayout r1 = new LinearLayout(this); r1.setOrientation(LinearLayout.HORIZONTAL); addTopMargin(r1, dp(12));
+        diagFuelEv = addTelemetryTile(r1, "油量% / 电量%", "--", 1f);
+        diagTemps = addTelemetryTile(r1, "水温 / 机油温 / 车内温", "--", 1.2f);
+        diagEnergyAvg = addTelemetryTile(r1, "平均油耗 / 电耗 / 回收", "--", 1.2f);
+        diagTripBreakdown = addTelemetryTile(r1, "行程总/纯电/燃油/时长", "--", 1.4f);
+        card.addView(r1);
+
+        LinearLayout r2 = new LinearLayout(this); r2.setOrientation(LinearLayout.HORIZONTAL); addTopMargin(r2, dp(8));
+        diagCharge = addTelemetryTile(r2, "充电枪 / 功率", "--", 1f);
+        diagAirQuality = addTelemetryTile(r2, "PM2.5 外/内 · CO2", "--", 1.3f);
+        diagRain = addTelemetryTile(r2, "雨量 / 机油液位", "--", 1f);
+        diagDynamics = addTelemetryTile(r2, "油门 / 刹车 / 转角 / 加速度", "--", 1.5f);
+        card.addView(r2);
+
+        LinearLayout r3 = new LinearLayout(this); r3.setOrientation(LinearLayout.HORIZONTAL); addTopMargin(r3, dp(8));
+        diagBelts = addTelemetryTile(r3, "安全带(主/副/占位/二排)", "--", 1.5f);
+        diagWarnings = addTelemetryTile(r3, "主动告警灯", "--", 1.3f);
+        diagHvacDetail = addTelemetryTile(r3, "空调 主/副/循环/AUTO", "--", 1.3f);
+        card.addView(r3);
+
+        LinearLayout r4 = new LinearLayout(this); r4.setOrientation(LinearLayout.HORIZONTAL); addTopMargin(r4, dp(8));
+        diagNaviDetail = addTelemetryTile(r4, "导航电子眼 / 车道 / 服务区", "--", 1.5f);
+        diagWeather = addTelemetryTile(r4, "天气服务(现象/湿度/城市)", "--", 1.3f);
+        diagLyrics = addTelemetryTile(r4, "多行歌词(上/中/下)", "--", 1.5f);
+        card.addView(r4);
+        return card;
     }
 
     private View buildHeaderBar() {
@@ -372,7 +554,7 @@ public class DimCastSettingsActivity extends Activity {
         tRow.setGravity(Gravity.CENTER_VERTICAL);
         tRow.addView(makeText("积木仪表投屏", 23, TEXT_PRI, true));
 
-        String verName = "1.3.0";
+        String verName = "1.5.6";
         try {
             String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (vn != null && !vn.isEmpty()) verName = vn;
@@ -432,45 +614,69 @@ public class DimCastSettingsActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        tileSpeed = addTelemetryTile(row, "车速", "--");
-        tileGear = addTelemetryTile(row, "档位", "--");
-        tileDriveMode = addTelemetryTile(row, "驾驶模式", "--");
-        tileTemp = addTelemetryTile(row, "车外温度", "--");
-        tileRange = addTelemetryTile(row, "续航", "--");
-        tileRpm = addTelemetryTile(row, "转速", "--");
-        tileTires = addTelemetryTile(row, "四轮胎压 kPa", "-/-/-/-");
-        tileDoor = addTelemetryTile(row, "车门", "--");
-        wrap.addView(row);
+        // Row 1: Powertrain & Driving
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        tileSpeed = addTelemetryTile(row1, "车速", "--", 1f);
+        tileGear = addTelemetryTile(row1, "档位", "--", 1f);
+        tileRpm = addTelemetryTile(row1, "转速", "--", 1f);
+        tilePower = addTelemetryTile(row1, "点火/动力", "--", 1.2f);
+        tileDriveMode = addTelemetryTile(row1, "驾驶模式", "--", 1f);
+        tileRange = addTelemetryTile(row1, "续航", "--", 1f);
+        tileTires = addTelemetryTile(row1, "四轮胎压 kPa", "-/-/-/-", 1.3f);
+        tileTsr = addTelemetryTile(row1, "限速指示", "--", 1f);
+        wrap.addView(row1);
 
+        // Row 2: Body & Lighting
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         r2Lp.topMargin = dp(8);
-        tileAqi = addTelemetryTile(row2, "车内/外 AQI", "--/--");
-        tileHvac = addTelemetryTile(row2, "空调", "--");
-        tileLock = addTelemetryTile(row2, "门锁", "--");
-        tileWindow = addTelemetryTile(row2, "车窗", "--");
-        tileNaviNext = addTelemetryTile(row2, "下一路口", "--");
-        tileNaviEta = addTelemetryTile(row2, "剩余 / ETA", "--");
+        tileDoor = addTelemetryTile(row2, "车门", "--", 1f);
+        tileLock = addTelemetryTile(row2, "门锁", "--", 1f);
+        tileWindow = addTelemetryTile(row2, "车窗/天窗", "--", 1.2f);
+        tileLights = addTelemetryTile(row2, "车灯指示", "--", 1.4f);
+        tileChassis = addTelemetryTile(row2, "底盘功能", "--", 1.2f);
+        tileComfort = addTelemetryTile(row2, "舒适系统", "--", 1.2f);
+        tileHvac = addTelemetryTile(row2, "空调", "--", 1.1f);
+        tileTemp = addTelemetryTile(row2, "环境温度", "--", 1f);
         wrap.addView(row2, r2Lp);
+
+        // Row 3: Navigation, Network & Health
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r3Lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r3Lp.topMargin = dp(8);
+        tileNaviNext = addTelemetryTile(row3, "下一路口", "--", 1.2f);
+        tileNaviEta = addTelemetryTile(row3, "剩余 / ETA", "--", 1.1f);
+        tileAqi = addTelemetryTile(row3, "车内/外 AQI", "--/--", 1f);
+        tileNet = addTelemetryTile(row3, "蜂窝/手机", "--", 1.1f);
+        tileWpc = addTelemetryTile(row3, "无线充", "--", 0.9f);
+        tileBus = addTelemetryTile(row3, "底盘总线健康", "--", 1.3f);
+        tileDigest = addTelemetryTile(row3, "最新诊断快照", "--", 1.6f);
+        wrap.addView(row3, r3Lp);
+
         return wrap;
     }
 
     private TextView addTelemetryTile(LinearLayout parent, String label, String initial) {
+        return addTelemetryTile(parent, label, initial, 1f);
+    }
+
+    private TextView addTelemetryTile(LinearLayout parent, String label, String initial, float weight) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(dp(10), dp(8), dp(10), dp(8));
         tile.setBackground(roundRect(BG_SURFACE, 0xFF1D2C42, dp(1), dp(10)));
         tile.addView(makeText(label, 11, TEXT_SEC, false));
-        TextView val = makeText(initial, 16, TEXT_PRI, true);
+        TextView val = makeText(initial, 15, TEXT_PRI, true);
         val.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         val.setPadding(0, dp(2), 0, 0);
         val.setSingleLine(true);
         tile.addView(val);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
         lp.rightMargin = dp(8);
         parent.addView(tile, lp);
         return val;
@@ -522,6 +728,8 @@ public class DimCastSettingsActivity extends Activity {
 
     private void highlightSelectedMode() {
         DimMode selected = prefs.getUserMode();
+        if (selected == lastHighlightedMode) return;
+        lastHighlightedMode = selected;
         for (Map.Entry<DimMode, LinearLayout> e : modeCards.entrySet()) {
             boolean active = e.getKey() == selected;
             e.getValue().setBackground(roundRect(
@@ -546,6 +754,7 @@ public class DimCastSettingsActivity extends Activity {
             if (swIdleFallbackTheme != null) swIdleFallbackTheme.setChecked(prefs.isIdleFallbackToTheme());
             if (swQuickBall != null) swQuickBall.setChecked(prefs.isShowQuickBall());
             if (swCalibrator != null) swCalibrator.setChecked(prefs.isShowCalibrator());
+            if (swDebugHud != null) swDebugHud.setChecked(prefs.isShowDebugHud());
             if (slOffsetX != null) slOffsetX.setValueSilently(prefs.getOffsetX());
             if (slOffsetY != null) slOffsetY.setValueSilently(prefs.getOffsetY());
             if (slFontScale != null) slFontScale.setValueSilently(Math.round(prefs.getFontScale() * 100f));
@@ -580,7 +789,7 @@ public class DimCastSettingsActivity extends Activity {
                 amapCasting ? ACCENT : TEXT_SEC);
         styleChip(chipParkVideo, "P档视频: " + (parkVid ? "允许" : "锁止"), parkVid ? OK_GREEN : TEXT_SEC);
 
-        if (tileSpeed != null) tileSpeed.setText(Math.round(s.speedKmh) + " km/h");
+        if (tileSpeed != null) tileSpeed.setText(Float.isFinite(s.speedKmh) ? Math.round(s.speedKmh) + " km/h" : "--");
         if (tileGear != null) tileGear.setText(s.gear.isEmpty() ? "--" : s.gear);
         if (tileDriveMode != null) tileDriveMode.setText(s.driveModeLabel.isEmpty() ? "--" : s.driveModeLabel);
         if (tileTemp != null) tileTemp.setText(Float.isFinite(s.tempAmbientC) ? Math.round(s.tempAmbientC) + " ℃" : "--");
@@ -609,7 +818,74 @@ public class DimCastSettingsActivity extends Activity {
             }
         }
         if (tileLock != null) tileLock.setText(s.lockLabel.isEmpty() ? "--" : s.lockLabel);
-        if (tileWindow != null) tileWindow.setText(s.windowOpen ? s.windowLabel : "全关");
+        if (tileWindow != null) {
+            String win = s.windowOpen ? s.windowLabel : "全关";
+            String sun = s.sunroofOpen ? (" · 天窗" + (Float.isFinite(s.sunroofPos) ? Math.round(s.sunroofPos) + "%" : "开")) : "";
+            tileWindow.setText(win + sun);
+        }
+        if (tilePower != null) {
+            String ign = s.ignitionState.isEmpty() ? "--" : s.ignitionState;
+            String eng = s.engineState.isEmpty() ? "" : ("/" + s.engineState);
+            tilePower.setText(ign + eng);
+        }
+        if (tileTsr != null) {
+            if (s.speedLimit > 0) {
+                tileTsr.setText(s.speedLimit + " km/h" + (s.speeding ? " (超速!)" : ""));
+                tileTsr.setTextColor(s.speeding ? DANGER_RED : TEXT_PRI);
+            } else {
+                tileTsr.setText("--");
+                tileTsr.setTextColor(TEXT_PRI);
+            }
+        }
+        if (tileLights != null) {
+            StringBuilder sb = new StringBuilder();
+            if (s.lightLeftTurn) sb.append("左转 ");
+            if (s.lightRightTurn) sb.append("右转 ");
+            if (s.hazard) sb.append("双闪 ");
+            if (s.lightHighBeam) sb.append("远光 ");
+            if (s.lightLowBeam) sb.append("近光 ");
+            if (s.lightPosition) sb.append("示廓 ");
+            if (s.lightFogFront) sb.append("前雾 ");
+            if (s.lightFogRear) sb.append("后雾 ");
+            String str = sb.toString().trim();
+            tileLights.setText(str.isEmpty() ? "全部关闭" : str);
+        }
+        if (tileChassis != null) {
+            String hold = s.autoHold == 2 ? "HOLD保持" : (s.autoHold == 1 ? "待命" : "关");
+            String esc = s.escMode.isEmpty() ? "" : (" · " + s.escMode);
+            String hdc = s.hdc ? " · 缓降开" : "";
+            tileChassis.setText(hold + esc + hdc);
+        }
+        if (tileComfort != null) {
+            String shD = s.seatHeatDriver == 4 ? "A" : String.valueOf(s.seatHeatDriver);
+            String shP = s.seatHeatPass == 4 ? "A" : String.valueOf(s.seatHeatPass);
+            String svD = s.seatVentDriver == 4 ? "A" : String.valueOf(s.seatVentDriver);
+            String svP = s.seatVentPass == 4 ? "A" : String.valueOf(s.seatVentPass);
+            String h = (s.seatHeatDriver > 0 || s.seatHeatPass > 0) ? ("热" + shD + "/" + shP + " ") : "";
+            String v = (s.seatVentDriver > 0 || s.seatVentPass > 0) ? ("风" + svD + "/" + svP + " ") : "";
+            String st = s.steeringHeatLevel == 4 ? "盘热A " : (s.steeringHeat ? ("盘热" + s.steeringHeatLevel + " ") : "");
+            String str = (h + v + st).trim();
+            tileComfort.setText(str.isEmpty() ? "舒适关闭" : str);
+        }
+        if (tileNet != null) {
+            String cell = s.cellularSignal >= 0 ? (s.cellularSignal + "格") : "--";
+            String bt = s.phoneConnected ? (" · 蓝牙" + (s.phoneBatteryPct >= 0 ? (" " + s.phoneBatteryPct + "%") : "")) : " · 未连手机";
+            tileNet.setText(cell + bt);
+        }
+        if (tileWpc != null) {
+            String w = s.wpcState == 1 ? "充电中" : (s.wpcState == 2 ? "已充满" : (s.wpcState == 0 ? "待机" : (s.wpcState == 3 ? "异物报警" : "--")));
+            tileWpc.setText(w);
+        }
+        if (tileBus != null) {
+            boolean vhal = DimVehicleObserver.isVhalConnected();
+            boolean adapt = DimVehicleObserver.isAdaptApiConnected();
+            tileBus.setText("VHAL:" + (vhal ? "正常" : "离线") + " / Adapt:" + (adapt ? "正常" : "离线"));
+            tileBus.setTextColor((vhal || adapt) ? OK_GREEN : DANGER_RED);
+        }
+        if (tileDigest != null) {
+            String digest = DimVehicleObserver.getLastLoggedDigest();
+            tileDigest.setText(digest.isEmpty() ? "监听中..." : digest);
+        }
         if (tileNaviNext != null) {
             if (s.navigating && !s.naviRoadName.isEmpty()) {
                 String dist = s.naviNextTurnDistM > 0 ? " " + s.naviNextTurnDistM + "m" : "";
@@ -627,10 +903,168 @@ public class DimCastSettingsActivity extends Activity {
                 tileNaviEta.setText("--");
             }
         }
+
+        if (diagFuelEv != null) {
+            diagFuelEv.setText((Float.isFinite(s.fuelPct) ? Math.round(s.fuelPct) + "%" : "--")
+                    + " / " + (Float.isFinite(s.evPct) ? Math.round(s.evPct) + "%" : "--"));
+        }
+        if (diagTemps != null) {
+            diagTemps.setText((Float.isFinite(s.coolantTempC) ? Math.round(s.coolantTempC) + "℃" : "--")
+                    + " / " + (Float.isFinite(s.oilTempC) ? Math.round(s.oilTempC) + "℃" : "--")
+                    + " / " + (Float.isFinite(s.tempIndoorC) ? Math.round(s.tempIndoorC) + "℃" : "--"));
+        }
+        if (diagEnergyAvg != null) {
+            diagEnergyAvg.setText((Float.isFinite(s.avgFuel) ? String.format(java.util.Locale.CHINA, "%.1f", s.avgFuel) : "-")
+                    + "L / " + (Float.isFinite(s.avgEle) ? String.format(java.util.Locale.CHINA, "%.1f", s.avgEle) : "-")
+                    + "kWh / " + (Float.isFinite(s.avgFeedback) ? String.format(java.util.Locale.CHINA, "%.1f", s.avgFeedback) : "-"));
+        }
+        if (diagTripBreakdown != null) {
+            diagTripBreakdown.setText((Float.isFinite(s.tripDistKm) ? Math.round(s.tripDistKm) : "-")
+                    + "/" + (Float.isFinite(s.tripDistEleKm) ? Math.round(s.tripDistEleKm) : "-")
+                    + "/" + (Float.isFinite(s.tripDistFuelKm) ? Math.round(s.tripDistFuelKm) : "-") + "km · "
+                    + (s.tripDurationSec > 0 ? (s.tripDurationSec / 60) + "分" : "-"));
+        }
+        if (diagCharge != null) {
+            diagCharge.setText((s.chargeConnected ? "已连接" : "未连")
+                    + " · " + (Float.isFinite(s.chargeRate) ? String.format(java.util.Locale.CHINA, "%.1fkW", s.chargeRate) : "--"));
+        }
+        if (diagAirQuality != null) {
+            diagAirQuality.setText((Float.isFinite(s.pm25Ambient) ? Math.round(s.pm25Ambient) : "-")
+                    + "/" + (Float.isFinite(s.pm25Indoor) ? Math.round(s.pm25Indoor) : "-")
+                    + " · " + (Float.isFinite(s.co2Indoor) ? Math.round(s.co2Indoor) + "ppm" : "-"));
+        }
+        if (diagRain != null) {
+            diagRain.setText((Float.isFinite(s.rain) ? Math.round(s.rain) : "-")
+                    + " / " + (s.oilLevel.isEmpty() ? "--" : s.oilLevel));
+        }
+        if (diagDynamics != null) {
+            diagDynamics.setText((Float.isFinite(s.acceleratorPct) ? Math.round(s.acceleratorPct) + "%" : "-")
+                    + "/" + (Float.isFinite(s.brakePct) ? Math.round(s.brakePct) + "%" : "-")
+                    + "/" + (Float.isFinite(s.steeringAngle) ? Math.round(s.steeringAngle) + "°" : "-")
+                    + "/" + (Float.isFinite(s.accelMps2) ? String.format(java.util.Locale.CHINA, "%.1f", s.accelMps2) : "-"));
+        }
+        if (diagBelts != null) {
+            diagBelts.setText((s.beltDriver.isEmpty() ? "-" : s.beltDriver)
+                    + "/" + (s.beltPassenger.isEmpty() ? "-" : s.beltPassenger)
+                    + "(占:" + (s.passengerOccupied ? "有" : "无") + ") "
+                    + (s.beltRow2Left.isEmpty() ? "-" : s.beltRow2Left) + "/"
+                    + (s.beltRow2Center.isEmpty() ? "-" : s.beltRow2Center) + "/"
+                    + (s.beltRow2Right.isEmpty() ? "-" : s.beltRow2Right));
+        }
+        if (diagWarnings != null) {
+            StringBuilder wb = new StringBuilder();
+            if (s.warnFuelLow) wb.append("低油 ");
+            if (s.warnEvLow) wb.append("低电 ");
+            if (s.warnOilPressure) wb.append("油压 ");
+            if (s.warnCoolantHigh) wb.append("水温 ");
+            if (s.warnTransTempHigh) wb.append("箱温 ");
+            if (s.warnSteeringFault) wb.append("转向 ");
+            if (s.warnTransmissionFault) wb.append("变速箱 ");
+            String ws = wb.toString().trim();
+            diagWarnings.setText(ws.isEmpty() ? "无告警" : ws);
+            diagWarnings.setTextColor(ws.isEmpty() ? OK_GREEN : DANGER_RED);
+        }
+        if (diagHvacDetail != null) {
+            diagHvacDetail.setText((Float.isFinite(s.hvacTempDriver) ? s.hvacTempDriver + "℃" : "-")
+                    + "/" + (Float.isFinite(s.hvacTempPass) ? s.hvacTempPass + "℃" : "-")
+                    + " " + (s.hvacCirc.isEmpty() ? "-" : s.hvacCirc)
+                    + " " + (s.hvacAuto.isEmpty() ? "" : s.hvacAuto));
+        }
+        if (diagNaviDetail != null) {
+            diagNaviDetail.setText((s.naviCameraDistM > 0 ? s.naviCameraDistM + "m/" + s.naviCameraSpeed : "-")
+                    + " · 车道:" + (s.naviLaneEnabled ? s.naviLaneCount : 0)
+                    + " · " + (s.naviSapaName.isEmpty() ? "-" : (s.naviSapaName + s.naviSapaDistM + "m")));
+        }
+        if (diagWeather != null) {
+            diagWeather.setText((s.weatherPhenomena.isEmpty() ? "--" : s.weatherPhenomena)
+                    + " " + (Float.isFinite(s.weatherHumidityPct) ? Math.round(s.weatherHumidityPct) + "%" : "")
+                    + " " + s.weatherCity);
+        }
+        if (diagLyrics != null) {
+            diagLyrics.setText((s.lyricPrev.isEmpty() ? "" : s.lyricPrev + " / ")
+                    + (s.lyricCurr.isEmpty() ? "--" : s.lyricCurr)
+                    + (s.lyricNext.isEmpty() ? "" : " / " + s.lyricNext));
+        }
+
+        Bitmap art = DimDataHub.get().getCoverArt();
+        long covVer = DimDataHub.get().getCoverVersion();
+        if (ivMediaCover != null && covVer != lastRenderedCoverVer) {
+            lastRenderedCoverVer = covVer;
+            if (art != null && !art.isRecycled()) {
+                ivMediaCover.setImageBitmap(art);
+            } else {
+                ivMediaCover.setImageBitmap(null);
+            }
+        }
+        if (tvMediaTitle != null) {
+            String playPrefix = s.playing ? "▶ " : "⏸ ";
+            tvMediaTitle.setText(s.title.isEmpty() ? "未播放音乐" : (playPrefix + s.title));
+        }
+        if (tvMediaArtist != null) {
+            tvMediaArtist.setText(s.artist.isEmpty() ? "" : (" · " + s.artist));
+        }
+        if (tvMediaLyric != null) {
+            String lrc = s.lyricCurr.isEmpty() ? "（暂无歌词）" : s.lyricCurr;
+            tvMediaLyric.setText("歌词: " + lrc);
+        }
+        if (tvMediaStatus != null) {
+            String pkg = s.sourcePkg.isEmpty() ? "--" : s.sourcePkg;
+            String artInfo = (art != null && !art.isRecycled()) ? ("已获取 (" + art.getWidth() + "x" + art.getHeight() + ")") : "未获取";
+            tvMediaStatus.setText("播放源: " + pkg + " | 专辑封面: " + artInfo);
+        }
+    }
+
+    private View buildMediaPreviewRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        ivMediaCover = new ImageView(this);
+        ivMediaCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ivMediaCover.setBackground(roundRect(BG_SURFACE, BORDER_SURFACE, dp(1), dp(8)));
+        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        ivLp.rightMargin = dp(12);
+        row.addView(ivMediaCover, ivLp);
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        tvMediaTitle = makeText("未播放音乐", 14, TEXT_PRI, true);
+        topRow.addView(tvMediaTitle);
+
+        tvMediaArtist = makeText("", 13, TEXT_SEC, false);
+        topRow.addView(tvMediaArtist);
+
+        info.addView(topRow);
+
+        LinearLayout botRow = new LinearLayout(this);
+        botRow.setOrientation(LinearLayout.HORIZONTAL);
+        botRow.setGravity(Gravity.CENTER_VERTICAL);
+        botRow.setPadding(0, dp(2), 0, 0);
+
+        tvMediaLyric = makeText("歌词: --", 12, ACCENT, false);
+        tvMediaLyric.setSingleLine(true);
+        LinearLayout.LayoutParams lrcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        botRow.addView(tvMediaLyric, lrcLp);
+
+        tvMediaStatus = makeText("播放源: -- | 封面: 未获取", 11, TEXT_SEC, false);
+        botRow.addView(tvMediaStatus);
+
+        info.addView(botRow);
+
+        row.addView(info, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
     }
 
     private void styleChip(TextView tv, String text, int dotColor) {
         if (tv == null) return;
+        String sig = text + "|" + dotColor;
+        if (sig.equals(chipStateCache.get(tv))) return;
+        chipStateCache.put(tv, sig);
         SpannableString ss = new SpannableString("● " + text);
         ss.setSpan(new ForegroundColorSpan(dotColor), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         ss.setSpan(new ForegroundColorSpan(TEXT_PRI), 1, ss.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

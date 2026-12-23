@@ -342,18 +342,27 @@ public final class DimOverlayHost {
             format = model.hasThemeMapLayer() ? PixelFormat.TRANSLUCENT : PixelFormat.OPAQUE;
             sceneMode = DimMode.THEME;
         } else {
-            TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
-                    model.mapOverlayLayers, snap, model.width, model.height, 4);
-            if (b.isEmpty()) {
-                detachWindow();
-                return;
+            if (model.hasActiveOverlayViewport()) {
+                winX = 0;
+                winY = 0;
+                winW = model.width;
+                winH = model.height;
+                format = PixelFormat.TRANSLUCENT;
+                sceneMode = DimMode.MAP_OVERLAY;
+            } else {
+                TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
+                        model.mapOverlayLayers, snap, model.width, model.height, 4);
+                if (b.isEmpty()) {
+                    detachWindow();
+                    return;
+                }
+                winX = b.x;
+                winY = b.y;
+                winW = b.w;
+                winH = b.h;
+                format = PixelFormat.TRANSLUCENT;
+                sceneMode = DimMode.MAP_OVERLAY;
             }
-            winX = b.x;
-            winY = b.y;
-            winW = b.w;
-            winH = b.h;
-            format = PixelFormat.TRANSLUCENT;
-            sceneMode = DimMode.MAP_OVERLAY;
         }
 
         attachOrUpdateWindow(winX, winY, winW, winH, format);
@@ -443,9 +452,19 @@ public final class DimOverlayHost {
         if (!stateUsesOverlay(currentState)) {
             return 0L;
         }
-        if (DimDataHub.get().needsFastTick()) {
+        DimThemePackageReader.LoadedPackage pkg = activePackageForState(currentState);
+        DimThemeModel model = pkg != null ? pkg.model : null;
+        boolean isOverlay = !currentState.isFullscreenTheme();
+        if (model != null && DimDataHub.get().needsFastTick() && model.hasAnimatedLayer(isOverlay)) {
             return FAST_TICK_MS;
         }
-        return currentState.isFullscreenTheme() ? SLOW_TICK_MS : 2000L;
+        if (model != null && model.hasClockLayer(isOverlay, true)) {
+            return SLOW_TICK_MS;
+        }
+        if (model != null && model.hasClockLayer(isOverlay, false)) {
+            long now = System.currentTimeMillis();
+            return Math.max(1000L, 60_000L - (now % 60_000L) + 50L);
+        }
+        return 0L;
     }
 }

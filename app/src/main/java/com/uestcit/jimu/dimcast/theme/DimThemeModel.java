@@ -52,6 +52,29 @@ public final class DimThemeModel {
         }
     }
 
+    public static final class ViewportSpec {
+        public final int x;
+        public final int y;
+        public final int w;
+        public final int h;
+        public final float borderRadius;
+        public final float dimScrim;
+
+        public ViewportSpec(int x, int y, int w, int h, float borderRadius, float dimScrim) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.borderRadius = Math.max(0f, borderRadius);
+            this.dimScrim = Math.max(0f, Math.min(0.95f, dimScrim));
+        }
+
+        public boolean isFullUnmasked(int canvasW, int canvasH) {
+            return x <= 0 && y <= 0 && w >= canvasW && h >= canvasH
+                    && borderRadius <= 0.5f && dimScrim <= 0.005f;
+        }
+    }
+
     public static final class ConditionSpec {
         public final Boolean musicActive;
         public final Boolean playing;
@@ -68,6 +91,27 @@ public final class DimThemeModel {
         public final Boolean beltUnbuckled;
         public final Boolean charging;
         public final Boolean warnActive;
+        public final Boolean turnLeft;
+        public final Boolean turnRight;
+        public final Boolean hazard;
+        public final Boolean lightHighBeam;
+        public final Boolean lightLowBeam;
+        public final Boolean lightPosition;
+        public final Boolean lightFogFront;
+        public final Boolean lightFogRear;
+        public final Boolean autoHold;
+        public final Boolean escSport;
+        public final Boolean hdc;
+        public final Boolean seatHeatActive;
+        public final Boolean seatVentActive;
+        public final Boolean steeringHeat;
+        public final Boolean sunroofOpen;
+        public final Boolean speeding;
+        public final Boolean wpcCharging;
+        public final Boolean handbrake;
+        public final Boolean allLocked;
+        public final Boolean engineRunning;
+        public final Boolean phoneConnected;
 
         public ConditionSpec(
                 Boolean musicActive,
@@ -114,6 +158,86 @@ public final class DimThemeModel {
                 Boolean beltUnbuckled,
                 Boolean charging,
                 Boolean warnActive) {
+            this(musicActive, playing, navigating, cruising, crossView, nightMode, gearEquals,
+                    doorOpen, windowOpen, tireAlert, hasCamera, driveModeEquals, beltUnbuckled, charging, warnActive,
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        }
+
+        public ConditionSpec(
+                Boolean musicActive,
+                Boolean playing,
+                Boolean navigating,
+                Boolean cruising,
+                Boolean crossView,
+                Boolean nightMode,
+                String gearEquals,
+                Boolean doorOpen,
+                Boolean windowOpen,
+                Boolean tireAlert,
+                Boolean hasCamera,
+                String driveModeEquals,
+                Boolean beltUnbuckled,
+                Boolean charging,
+                Boolean warnActive,
+                Boolean turnLeft,
+                Boolean turnRight,
+                Boolean hazard,
+                Boolean lightHighBeam,
+                Boolean lightLowBeam,
+                Boolean lightPosition,
+                Boolean autoHold,
+                Boolean escSport,
+                Boolean hdc,
+                Boolean seatHeatActive,
+                Boolean steeringHeat,
+                Boolean sunroofOpen,
+                Boolean speeding,
+                Boolean wpcCharging,
+                Boolean phoneConnected) {
+            this(musicActive, playing, navigating, cruising, crossView, nightMode, gearEquals,
+                    doorOpen, windowOpen, tireAlert, hasCamera, driveModeEquals, beltUnbuckled, charging, warnActive,
+                    turnLeft, turnRight, hazard, lightHighBeam, lightLowBeam, lightPosition, null, null,
+                    autoHold, escSport, hdc, seatHeatActive, null, steeringHeat, sunroofOpen, speeding,
+                    wpcCharging, null, null, null, phoneConnected);
+        }
+
+        public ConditionSpec(
+                Boolean musicActive,
+                Boolean playing,
+                Boolean navigating,
+                Boolean cruising,
+                Boolean crossView,
+                Boolean nightMode,
+                String gearEquals,
+                Boolean doorOpen,
+                Boolean windowOpen,
+                Boolean tireAlert,
+                Boolean hasCamera,
+                String driveModeEquals,
+                Boolean beltUnbuckled,
+                Boolean charging,
+                Boolean warnActive,
+                Boolean turnLeft,
+                Boolean turnRight,
+                Boolean hazard,
+                Boolean lightHighBeam,
+                Boolean lightLowBeam,
+                Boolean lightPosition,
+                Boolean lightFogFront,
+                Boolean lightFogRear,
+                Boolean autoHold,
+                Boolean escSport,
+                Boolean hdc,
+                Boolean seatHeatActive,
+                Boolean seatVentActive,
+                Boolean steeringHeat,
+                Boolean sunroofOpen,
+                Boolean speeding,
+                Boolean wpcCharging,
+                Boolean handbrake,
+                Boolean allLocked,
+                Boolean engineRunning,
+                Boolean phoneConnected) {
             this.musicActive = musicActive;
             this.playing = playing;
             this.navigating = navigating;
@@ -129,6 +253,27 @@ public final class DimThemeModel {
             this.beltUnbuckled = beltUnbuckled;
             this.charging = charging;
             this.warnActive = warnActive;
+            this.turnLeft = turnLeft;
+            this.turnRight = turnRight;
+            this.hazard = hazard;
+            this.lightHighBeam = lightHighBeam;
+            this.lightLowBeam = lightLowBeam;
+            this.lightPosition = lightPosition;
+            this.lightFogFront = lightFogFront;
+            this.lightFogRear = lightFogRear;
+            this.autoHold = autoHold;
+            this.escSport = escSport;
+            this.hdc = hdc;
+            this.seatHeatActive = seatHeatActive;
+            this.seatVentActive = seatVentActive;
+            this.steeringHeat = steeringHeat;
+            this.sunroofOpen = sunroofOpen;
+            this.speeding = speeding;
+            this.wpcCharging = wpcCharging;
+            this.handbrake = handbrake;
+            this.allLocked = allLocked;
+            this.engineRunning = engineRunning;
+            this.phoneConnected = phoneConnected;
         }
 
         public boolean isEmpty() {
@@ -136,7 +281,15 @@ public final class DimThemeModel {
                     && cruising == null && crossView == null && nightMode == null
                     && gearEquals.isEmpty() && doorOpen == null && windowOpen == null
                     && tireAlert == null && hasCamera == null && driveModeEquals.isEmpty()
-                    && beltUnbuckled == null && charging == null && warnActive == null;
+                    && beltUnbuckled == null && charging == null && warnActive == null
+                    && turnLeft == null && turnRight == null && hazard == null
+                    && lightHighBeam == null && lightLowBeam == null && lightPosition == null
+                    && lightFogFront == null && lightFogRear == null
+                    && autoHold == null && escSport == null && hdc == null
+                    && seatHeatActive == null && seatVentActive == null && steeringHeat == null
+                    && sunroofOpen == null && speeding == null && wpcCharging == null
+                    && handbrake == null && allLocked == null && engineRunning == null
+                    && phoneConnected == null;
         }
     }
 
@@ -195,6 +348,7 @@ public final class DimThemeModel {
         public final String warnDirection; // "above" | "below"
         public final String warnColor;
         public final ConditionSpec warnWhen;
+        public final boolean hidden;
 
         public LayerSpec(
                 String id,
@@ -272,6 +426,52 @@ public final class DimThemeModel {
                 String warnDirection,
                 String warnColor,
                 ConditionSpec warnWhen) {
+            this(id, type, x, y, w, h, radius, color, highlightColor, background, borderColor,
+                    borderWidth, strokeColor, strokeWidth, alpha, size, align, format, bind, src,
+                    pathData, lines, showTitleWhenNoLyric, spinWhenPlaying, min, max, valueBind,
+                    when, crossViewAdjust, children, font, showTranslation, dimColor,
+                    warnThreshold, warnDirection, warnColor, warnWhen, false);
+        }
+
+        public LayerSpec(
+                String id,
+                String type,
+                int x,
+                int y,
+                int w,
+                int h,
+                float radius,
+                String color,
+                String highlightColor,
+                String background,
+                String borderColor,
+                float borderWidth,
+                String strokeColor,
+                float strokeWidth,
+                float alpha,
+                float size,
+                String align,
+                String format,
+                String bind,
+                String src,
+                String pathData,
+                int lines,
+                boolean showTitleWhenNoLyric,
+                boolean spinWhenPlaying,
+                float min,
+                float max,
+                String valueBind,
+                ConditionSpec when,
+                AdjustSpec crossViewAdjust,
+                List<LayerSpec> children,
+                String font,
+                boolean showTranslation,
+                String dimColor,
+                float warnThreshold,
+                String warnDirection,
+                String warnColor,
+                ConditionSpec warnWhen,
+                boolean hidden) {
             this.id = safe(id);
             this.type = safe(type);
             this.x = x;
@@ -310,6 +510,7 @@ public final class DimThemeModel {
             this.warnDirection = "below".equalsIgnoreCase(warnDirection) ? "below" : "above";
             this.warnColor = safe(warnColor);
             this.warnWhen = warnWhen;
+            this.hidden = hidden;
         }
     }
 
@@ -329,6 +530,7 @@ public final class DimThemeModel {
     public final BackgroundSpec background;
     public final List<LayerSpec> themeLayers;
     public final List<LayerSpec> mapOverlayLayers;
+    public final ViewportSpec mapOverlayViewport;
 
     public DimThemeModel(
             String schema,
@@ -367,6 +569,28 @@ public final class DimThemeModel {
             BackgroundSpec background,
             List<LayerSpec> themeLayers,
             List<LayerSpec> mapOverlayLayers) {
+        this(schema, id, name, author, version, width, height, supportsTheme, supportsMapOverlay,
+                tokensDay, tokensNight, driveModeTokens, fonts, background, themeLayers, mapOverlayLayers, null);
+    }
+
+    public DimThemeModel(
+            String schema,
+            String id,
+            String name,
+            String author,
+            String version,
+            int width,
+            int height,
+            boolean supportsTheme,
+            boolean supportsMapOverlay,
+            Map<String, String> tokensDay,
+            Map<String, String> tokensNight,
+            Map<String, Map<String, String>> driveModeTokens,
+            Map<String, String> fonts,
+            BackgroundSpec background,
+            List<LayerSpec> themeLayers,
+            List<LayerSpec> mapOverlayLayers,
+            ViewportSpec mapOverlayViewport) {
         this.schema = safe(schema);
         this.id = safe(id);
         this.name = name == null || name.isEmpty() ? this.id : name;
@@ -383,6 +607,7 @@ public final class DimThemeModel {
         this.background = background == null ? BackgroundSpec.defaultGradient() : background;
         this.themeLayers = themeLayers == null ? Collections.emptyList() : Collections.unmodifiableList(themeLayers);
         this.mapOverlayLayers = mapOverlayLayers == null ? Collections.emptyList() : Collections.unmodifiableList(mapOverlayLayers);
+        this.mapOverlayViewport = mapOverlayViewport;
     }
 
     public String resolveToken(String raw, boolean nightMode) {
@@ -400,6 +625,12 @@ public final class DimThemeModel {
         if (driveModeLabel != null && !driveModeLabel.isEmpty() && !driveModeTokens.isEmpty()) {
             String dmKey = driveModeLabel.trim().toUpperCase();
             Map<String, String> dmMap = driveModeTokens.get(dmKey);
+            if (dmMap == null) {
+                String enKey = toEnglishDriveMode(dmKey);
+                if (!enKey.isEmpty()) {
+                    dmMap = driveModeTokens.get(enKey);
+                }
+            }
             if (dmMap == null && dmKey.endsWith("+")) {
                 dmMap = driveModeTokens.get(dmKey.substring(0, dmKey.length() - 1));
             }
@@ -418,6 +649,33 @@ public final class DimThemeModel {
         }
         val = fallback.get(key);
         return val == null ? "" : val;
+    }
+
+    public static String toEnglishDriveMode(String mode) {
+        if (mode == null) return "";
+        String m = mode.trim();
+        if ("经济".equals(m)) return "ECO";
+        if ("舒适".equals(m)) return "COMFORT";
+        if ("运动".equals(m)) return "SPORT";
+        if ("越野".equals(m)) return "OFFROAD";
+        if ("陡坡缓降".equals(m)) return "HDC";
+        if ("纯电".equals(m)) return "PURE";
+        if ("混动".equals(m)) return "HYBRID";
+        if ("性能".equals(m)) return "POWER";
+        if ("雪地".equals(m)) return "SNOW";
+        if ("泥地".equals(m)) return "MUD";
+        if ("岩石".equals(m)) return "ROCK";
+        if ("插混".equals(m)) return "PHEV";
+        if ("沙地".equals(m)) return "SAND";
+        if ("四驱".equals(m)) return "AWD";
+        if ("电量保持".equals(m)) return "SAVE";
+        if ("节能混动".equals(m)) return "ECO-HEV";
+        if ("标准".equals(m)) return "NORMAL";
+        if ("智能四驱".equals(m)) return "eAWD";
+        if ("极致节能".equals(m)) return "ECO+";
+        if ("赛道".equals(m)) return "SPORT+";
+        if ("自定义".equals(m)) return "CUSTOM";
+        return "";
     }
 
     public boolean hasOverlayLyricLayer() {
@@ -443,10 +701,49 @@ public final class DimThemeModel {
         return null;
     }
 
+    public boolean hasActiveOverlayViewport() {
+        return mapOverlayViewport != null && mapOverlayViewport.w > 0 && mapOverlayViewport.h > 0
+                && !mapOverlayViewport.isFullUnmasked(width, height);
+    }
+
+    public boolean hasAnimatedLayer(boolean overlayMode) {
+        return containsAnimatedLayer(overlayMode ? mapOverlayLayers : themeLayers);
+    }
+
+    public boolean hasClockLayer(boolean overlayMode, boolean requireSeconds) {
+        return containsClockLayer(overlayMode ? mapOverlayLayers : themeLayers, requireSeconds);
+    }
+
+    private static boolean containsAnimatedLayer(List<LayerSpec> layers) {
+        if (layers == null) return false;
+        for (LayerSpec l : layers) {
+            if (l == null || l.hidden) continue;
+            if ("spectrum".equals(l.type) || "lyric".equals(l.type)) return true;
+            if ("cover_art".equals(l.type) && l.spinWhenPlaying) return true;
+            if (containsAnimatedLayer(l.children)) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsClockLayer(List<LayerSpec> layers, boolean requireSeconds) {
+        if (layers == null) return false;
+        for (LayerSpec l : layers) {
+            if (l == null || l.hidden) continue;
+            if ("clock".equals(l.type)) {
+                if (!requireSeconds || (l.format != null && l.format.contains("s"))) return true;
+            }
+            if (l.bind != null && (l.bind.contains("time.hhmm") || l.bind.contains("time.date")) && !requireSeconds) {
+                return true;
+            }
+            if (containsClockLayer(l.children, requireSeconds)) return true;
+        }
+        return false;
+    }
+
     private static boolean containsLyricLayer(List<LayerSpec> layers) {
         if (layers == null) return false;
         for (LayerSpec l : layers) {
-            if (l == null) continue;
+            if (l == null || l.hidden) continue;
             if ("lyric".equals(l.type)) return true;
             if (containsLyricLayer(l.children)) return true;
         }

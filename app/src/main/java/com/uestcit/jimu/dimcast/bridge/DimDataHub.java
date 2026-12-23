@@ -7,19 +7,256 @@ import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 import com.uestcit.jimu.dimcast.data.DimPreferences;
 import com.uestcit.jimu.dimcast.lyric.LyricDocModel;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import org.json.JSONObject;
 
 /**
- * Central state hub merging standard protocol sources:
- * <ul>
- *   <li>Priority 1: {@code ecarx.xsf.mediacenter.lrc.*} (UPDATE / DOC / SYNC)</li>
- *   <li>Priority 2: Android {@code MediaSession} / {@code NotificationListenerService}</li>
- *   <li>Priority 3: Legacy {@code com.android.music.*} broadcasts</li>
- * </ul>
- * Plus navigation status from {@code ecarx.naviservice.dim.STATE} and vehicle signals.
+ * Central state hub merging standard protocol sources, navigation state, and vehicle signals.
+ * Supports atomic batch updates via {@link #applyBatch(Consumer)} so a single telemetry tick
+ * acquires the lock once and emits at most one listener notification.
  */
 public final class DimDataHub {
     public interface Listener {
         void onDataChanged(boolean naviChanged);
+    }
+
+    /** Scoped writer passed to {@link #applyBatch(Consumer)}; only valid during the callback. */
+    public final class BatchWriter {
+        boolean changed;
+        boolean naviChanged;
+
+        public void setNightMode(boolean night) {
+            if (nightMode != night) { nightMode = night; changed = true; }
+        }
+
+        public void setVehicleSignals(float speedVal, String gearVal, String dm, String dmLabel, long elapsedMs) {
+            if (numChanged(speedKmh, speedVal, 0.5f)
+                    || !safe(gearVal).equals(gear)
+                    || !safe(dm).equals(driveMode)
+                    || !safe(dmLabel).equals(driveModeLabel)) {
+                changed = true;
+            }
+            speedKmh = Float.isFinite(speedVal) ? Math.max(0f, speedVal) : Float.NaN;
+            if (Float.isFinite(speedKmh)) {
+                speedTimestampElapsedMs = elapsedMs;
+            }
+            gear = safe(gearVal);
+            if (!gear.isEmpty()) {
+                gearTimestampElapsedMs = elapsedMs;
+            }
+            driveMode = safe(dm);
+            driveModeLabel = safe(dmLabel);
+        }
+
+        public void setFastDynamics(float rpmVal, float accP, float brkP, float stAng, float accM) {
+            if (numChanged(rpm, rpmVal, 25f)
+                    || numChanged(acceleratorPct, accP, 1f)
+                    || numChanged(brakePct, brkP, 1f)
+                    || numChanged(steeringAngle, stAng, 1f)
+                    || numChanged(accelMps2, accM, 0.1f)) {
+                changed = true;
+            }
+            rpm = rpmVal;
+            acceleratorPct = accP;
+            brakePct = brkP;
+            steeringAngle = stAng;
+            accelMps2 = accM;
+        }
+
+        public void setMediumExtended(float tFL, float tFR, float tRL, float tRR, int tWarn,
+                                      boolean dOpen, String dLabel) {
+            if (numChanged(tireFLKpa, tFL, 1f) || numChanged(tireFRKpa, tFR, 1f)
+                    || numChanged(tireRLKpa, tRL, 1f) || numChanged(tireRRKpa, tRR, 1f)
+                    || tireWarnLevel != tWarn || doorOpen != dOpen || !safe(dLabel).equals(doorLabel)) {
+                changed = true;
+            }
+            tireFLKpa = tFL; tireFRKpa = tFR; tireRLKpa = tRL; tireRRKpa = tRR;
+            tireWarnLevel = tWarn; doorOpen = dOpen; doorLabel = safe(dLabel);
+        }
+
+        public void setMediumCabin(String hPwr, String hAuto, int hFan, String hCirc, float hTDrv, float hTPass,
+                                   boolean locked, String lLabel,
+                                   float wFL, float wFR, float wRL, float wRR, boolean wOpen, String wLabel) {
+            if (!safe(hPwr).equals(hvacPower) || !safe(hAuto).equals(hvacAuto)
+                    || hvacFan != hFan || !safe(hCirc).equals(hvacCirc)
+                    || numChanged(hvacTempDriver, hTDrv, 0.2f) || numChanged(hvacTempPass, hTPass, 0.2f)
+                    || allLocked != locked || !safe(lLabel).equals(lockLabel)
+                    || numChanged(winFL, wFL, 2f) || numChanged(winFR, wFR, 2f)
+                    || numChanged(winRL, wRL, 2f) || numChanged(winRR, wRR, 2f)
+                    || windowOpen != wOpen || !safe(wLabel).equals(windowLabel)) {
+                changed = true;
+            }
+            hvacPower = safe(hPwr); hvacAuto = safe(hAuto); hvacFan = hFan; hvacCirc = safe(hCirc);
+            hvacTempDriver = hTDrv; hvacTempPass = hTPass;
+            allLocked = locked; lockLabel = safe(lLabel);
+            winFL = wFL; winFR = wFR; winRL = wRL; winRR = wRR;
+            windowOpen = wOpen; windowLabel = safe(wLabel);
+        }
+
+        public void setSlowPowertrain(float rpmVal, float fuelVal, float evVal, float rangeVal, float odoVal,
+                                      float tempAmbVal, float tempIndVal, float coolantVal, String hbVal) {
+            if (numChanged(rpm, rpmVal, 25f) || numChanged(fuelPct, fuelVal, 0.5f)
+                    || numChanged(evPct, evVal, 0.5f) || numChanged(rangeKm, rangeVal, 0.5f)
+                    || numChanged(odometerKm, odoVal, 0.5f) || numChanged(tempAmbientC, tempAmbVal, 0.4f)
+                    || numChanged(tempIndoorC, tempIndVal, 0.4f) || numChanged(coolantTempC, coolantVal, 0.5f)
+                    || !safe(hbVal).equals(handbrake)) {
+                changed = true;
+            }
+            rpm = rpmVal; fuelPct = fuelVal; evPct = evVal; rangeKm = rangeVal; odometerKm = odoVal;
+            tempAmbientC = tempAmbVal; tempIndoorC = tempIndVal; coolantTempC = coolantVal;
+            handbrake = safe(hbVal);
+        }
+
+        public void setSlowAqi(float aAmb, float aInd, int aAmbLvl, int aIndLvl) {
+            if (numChanged(aqiAmbient, aAmb, 1f) || numChanged(aqiIndoor, aInd, 1f)
+                    || aqiAmbientLevel != aAmbLvl || aqiIndoorLevel != aIndLvl) {
+                changed = true;
+            }
+            aqiAmbient = aAmb; aqiIndoor = aInd; aqiAmbientLevel = aAmbLvl; aqiIndoorLevel = aIndLvl;
+        }
+
+        public void setExtendedTelemetry(
+                float rpmVal, float fuelVal, float evVal, float rangeVal, float odoVal,
+                float tempAmbVal, float tempIndVal, float coolantVal, String hbVal,
+                float tFL, float tFR, float tRL, float tRR, int tWarn,
+                boolean dOpen, String dLabel) {
+            if (numChanged(rpm, rpmVal, 25f) || numChanged(fuelPct, fuelVal, 0.5f)
+                    || numChanged(evPct, evVal, 0.5f) || numChanged(rangeKm, rangeVal, 0.5f)
+                    || numChanged(odometerKm, odoVal, 0.5f) || numChanged(tempAmbientC, tempAmbVal, 0.4f)
+                    || numChanged(tempIndoorC, tempIndVal, 0.4f) || numChanged(coolantTempC, coolantVal, 0.5f)
+                    || !safe(hbVal).equals(handbrake)
+                    || numChanged(tireFLKpa, tFL, 1f) || numChanged(tireFRKpa, tFR, 1f)
+                    || numChanged(tireRLKpa, tRL, 1f) || numChanged(tireRRKpa, tRR, 1f)
+                    || tireWarnLevel != tWarn || doorOpen != dOpen || !safe(dLabel).equals(doorLabel)) {
+                changed = true;
+            }
+            rpm = rpmVal; fuelPct = fuelVal; evPct = evVal; rangeKm = rangeVal; odometerKm = odoVal;
+            tempAmbientC = tempAmbVal; tempIndoorC = tempIndVal; coolantTempC = coolantVal;
+            handbrake = safe(hbVal);
+            tireFLKpa = tFL; tireFRKpa = tFR; tireRLKpa = tRL; tireRRKpa = tRR;
+            tireWarnLevel = tWarn; doorOpen = dOpen; doorLabel = safe(dLabel);
+        }
+
+        public void setCabinTelemetry(
+                float aAmb, float aInd, int aAmbLvl, int aIndLvl,
+                String hPwr, String hAuto, int hFan, String hCirc, float hTDrv, float hTPass,
+                boolean locked, String lLabel,
+                float wFL, float wFR, float wRL, float wRR, boolean wOpen, String wLabel) {
+            if (numChanged(aqiAmbient, aAmb, 1f) || numChanged(aqiIndoor, aInd, 1f)
+                    || aqiAmbientLevel != aAmbLvl || aqiIndoorLevel != aIndLvl
+                    || !safe(hPwr).equals(hvacPower) || !safe(hAuto).equals(hvacAuto)
+                    || hvacFan != hFan || !safe(hCirc).equals(hvacCirc)
+                    || numChanged(hvacTempDriver, hTDrv, 0.2f) || numChanged(hvacTempPass, hTPass, 0.2f)
+                    || allLocked != locked || !safe(lLabel).equals(lockLabel)
+                    || numChanged(winFL, wFL, 2f) || numChanged(winFR, wFR, 2f)
+                    || numChanged(winRL, wRL, 2f) || numChanged(winRR, wRR, 2f)
+                    || windowOpen != wOpen || !safe(wLabel).equals(windowLabel)) {
+                changed = true;
+            }
+            aqiAmbient = aAmb; aqiIndoor = aInd; aqiAmbientLevel = aAmbLvl; aqiIndoorLevel = aIndLvl;
+            hvacPower = safe(hPwr); hvacAuto = safe(hAuto); hvacFan = hFan; hvacCirc = safe(hCirc);
+            hvacTempDriver = hTDrv; hvacTempPass = hTPass;
+            allLocked = locked; lockLabel = safe(lLabel);
+            winFL = wFL; winFR = wFR; winRL = wRL; winRR = wRR;
+            windowOpen = wOpen; windowLabel = safe(wLabel);
+        }
+
+        public void setPowerAndTripTelemetry(
+                float rFuel, float rEv, float aFuel, float aEle, float aFb,
+                float tFuel, float tEle, float tDist, float tDistDay, float tElePct,
+                float tDistEle, float tDistFuel, long tDurSec,
+                float oTemp, float cRate, boolean cConn,
+                float p25A, float p25I, float co2I, float rVal,
+                float accP, float brkP, float stAng, float accM,
+                String eng, String ign, String oil, String bDrv, String bPass,
+                boolean passOcc, String r2l, String r2c, String r2r, boolean bUnb,
+                boolean wFuel, boolean wEv, boolean wOil, boolean wCool, boolean wTransT,
+                boolean wSteerFault, boolean wTransFault) {
+            if (numChanged(rangeFuelKm, rFuel, 0.5f) || numChanged(rangeEvKm, rEv, 0.5f)
+                    || numChanged(avgFuel, aFuel, 0.05f) || numChanged(avgEle, aEle, 0.05f)
+                    || numChanged(avgFeedback, aFb, 0.1f) || numChanged(tripFuel, tFuel, 0.05f)
+                    || numChanged(tripEle, tEle, 0.05f) || numChanged(tripDistKm, tDist, 0.5f)
+                    || numChanged(tripDistDayKm, tDistDay, 0.5f) || numChanged(tripElePct, tElePct, 0.5f)
+                    || numChanged(tripDistEleKm, tDistEle, 0.5f) || numChanged(tripDistFuelKm, tDistFuel, 0.5f)
+                    || tripDurationSec != tDurSec
+                    || numChanged(oilTempC, oTemp, 0.5f) || numChanged(chargeRate, cRate, 0.1f)
+                    || chargeConnected != cConn
+                    || numChanged(pm25Ambient, p25A, 1f) || numChanged(pm25Indoor, p25I, 1f)
+                    || numChanged(co2Indoor, co2I, 5f) || numChanged(rain, rVal, 0.5f)
+                    || numChanged(acceleratorPct, accP, 1f) || numChanged(brakePct, brkP, 1f)
+                    || numChanged(steeringAngle, stAng, 1f) || numChanged(accelMps2, accM, 0.1f)
+                    || !safe(eng).equals(engineState) || !safe(ign).equals(ignitionState)
+                    || !safe(oil).equals(oilLevel) || !safe(bDrv).equals(beltDriver)
+                    || !safe(bPass).equals(beltPassenger) || passengerOccupied != passOcc
+                    || !safe(r2l).equals(beltRow2Left) || !safe(r2c).equals(beltRow2Center)
+                    || !safe(r2r).equals(beltRow2Right) || beltUnbuckled != bUnb
+                    || warnFuelLow != wFuel || warnEvLow != wEv || warnOilPressure != wOil
+                    || warnCoolantHigh != wCool || warnTransTempHigh != wTransT
+                    || warnSteeringFault != wSteerFault || warnTransmissionFault != wTransFault) {
+                changed = true;
+            }
+            rangeFuelKm = rFuel; rangeEvKm = rEv;
+            avgFuel = aFuel; avgEle = aEle; avgFeedback = aFb;
+            tripFuel = tFuel; tripEle = tEle; tripDistKm = tDist; tripDistDayKm = tDistDay; tripElePct = tElePct;
+            tripDistEleKm = tDistEle; tripDistFuelKm = tDistFuel; tripDurationSec = Math.max(0L, tDurSec);
+            oilTempC = oTemp; chargeRate = cRate; chargeConnected = cConn;
+            pm25Ambient = p25A; pm25Indoor = p25I; co2Indoor = co2I; rain = rVal;
+            acceleratorPct = accP; brakePct = brkP; steeringAngle = stAng; accelMps2 = accM;
+            engineState = safe(eng); ignitionState = safe(ign); oilLevel = safe(oil);
+            beltDriver = safe(bDrv); beltPassenger = safe(bPass); passengerOccupied = passOcc;
+            beltRow2Left = safe(r2l); beltRow2Center = safe(r2c); beltRow2Right = safe(r2r);
+            beltUnbuckled = bUnb;
+            warnFuelLow = wFuel; warnEvLow = wEv; warnOilPressure = wOil;
+            warnCoolantHigh = wCool; warnTransTempHigh = wTransT;
+            warnSteeringFault = wSteerFault; warnTransmissionFault = wTransFault;
+        }
+
+        public void setLighting(boolean lt, boolean rt, boolean haz, boolean hi, boolean lo,
+                                boolean pos, boolean ff, boolean rf) {
+            if (lightLeftTurn != lt || lightRightTurn != rt || hazard != haz
+                    || lightHighBeam != hi || lightLowBeam != lo || lightPosition != pos
+                    || lightFogFront != ff || lightFogRear != rf) {
+                changed = true;
+            }
+            lightLeftTurn = lt; lightRightTurn = rt; hazard = haz;
+            lightHighBeam = hi; lightLowBeam = lo; lightPosition = pos;
+            lightFogFront = ff; lightFogRear = rf;
+        }
+
+        public void setChassisAndComfort(int ah, String esc, boolean h,
+                                         int shD, int shP, int svD, int svP, int stHeatLvl,
+                                         float srPos, boolean srOpen, int wpc) {
+            boolean stHeat = stHeatLvl > 0;
+            if (autoHold != ah || !safe(esc).equals(escMode) || hdc != h
+                    || seatHeatDriver != shD || seatHeatPass != shP
+                    || seatVentDriver != svD || seatVentPass != svP
+                    || steeringHeat != stHeat || steeringHeatLevel != stHeatLvl
+                    || numChanged(sunroofPos, srPos, 0.5f) || sunroofOpen != srOpen || wpcState != wpc) {
+                changed = true;
+            }
+            autoHold = ah; escMode = safe(esc); hdc = h;
+            seatHeatDriver = shD; seatHeatPass = shP; seatVentDriver = svD; seatVentPass = svP;
+            steeringHeatLevel = Math.max(0, stHeatLvl); steeringHeat = stHeat;
+            sunroofPos = srPos; sunroofOpen = srOpen; wpcState = wpc;
+        }
+
+        public void setAdasAndConnectivity(int lim, boolean spd, int cell, boolean pConn, int pBat) {
+            if (speedLimit != lim || speeding != spd || cellularSignal != cell
+                    || phoneConnected != pConn || phoneBatteryPct != pBat) {
+                changed = true;
+            }
+            speedLimit = Math.max(0, lim); speeding = spd;
+            cellularSignal = cell; phoneConnected = pConn; phoneBatteryPct = pBat;
+        }
+
+        public void setWeather(String phen, float humidityPct, String code, String city) {
+            if (!safe(phen).equals(weatherPhenomena) || numChanged(weatherHumidityPct, humidityPct, 1f)
+                    || !safe(code).equals(weatherCode) || !safe(city).equals(weatherCity)) {
+                changed = true;
+            }
+            weatherPhenomena = safe(phen); weatherHumidityPct = humidityPct;
+            weatherCode = safe(code); weatherCity = safe(city);
+        }
     }
 
     private static final DimDataHub INSTANCE = new DimDataHub();
@@ -88,7 +325,9 @@ public final class DimDataHub {
 
     // Vehicle / system state
     private boolean nightMode;
-    private float speedKmh;
+    private float speedKmh = Float.NaN;
+    private long speedTimestampElapsedMs;
+    private long gearTimestampElapsedMs;
     private String gear = "";
     private String driveMode = "";
     private String driveModeLabel = "";
@@ -138,6 +377,9 @@ public final class DimDataHub {
     private float tripDistKm = Float.NaN;
     private float tripDistDayKm = Float.NaN;
     private float tripElePct = Float.NaN;
+    private float tripDistEleKm = Float.NaN;
+    private float tripDistFuelKm = Float.NaN;
+    private long tripDurationSec;
     private float oilTempC = Float.NaN;
     private float chargeRate = Float.NaN;
     private boolean chargeConnected;
@@ -154,12 +396,54 @@ public final class DimDataHub {
     private String oilLevel = "";
     private String beltDriver = "";
     private String beltPassenger = "";
+    private boolean passengerOccupied;
+    private String beltRow2Left = "";
+    private String beltRow2Center = "";
+    private String beltRow2Right = "";
     private boolean beltUnbuckled;
     private boolean warnFuelLow;
     private boolean warnEvLow;
     private boolean warnOilPressure;
     private boolean warnCoolantHigh;
     private boolean warnTransTempHigh;
+    private boolean warnSteeringFault;
+    private boolean warnTransmissionFault;
+
+    // Phase 6 lighting / chassis / comfort / TSR / connectivity / weather
+    private boolean lightLeftTurn;
+    private boolean lightRightTurn;
+    private boolean hazard;
+    private boolean lightHighBeam;
+    private boolean lightLowBeam;
+    private boolean lightPosition;
+    private boolean lightFogFront;
+    private boolean lightFogRear;
+
+    private int autoHold;
+    private String escMode = "";
+    private boolean hdc;
+
+    private int seatHeatDriver;
+    private int seatHeatPass;
+    private int seatVentDriver;
+    private int seatVentPass;
+    private boolean steeringHeat;
+    private int steeringHeatLevel;
+    private float sunroofPos = Float.NaN;
+    private boolean sunroofOpen;
+    private int wpcState = -1;
+
+    private int speedLimit;
+    private boolean speeding;
+
+    private int cellularSignal = -1;
+    private boolean phoneConnected;
+    private int phoneBatteryPct = -1;
+
+    private String weatherPhenomena = "";
+    private float weatherHumidityPct = Float.NaN;
+    private String weatherCode = "";
+    private String weatherCity = "";
 
     // Calibration / user settings cache
     private int offsetX;
@@ -168,6 +452,7 @@ public final class DimDataHub {
     private float nightDimFactor = 0.58f;
     private float pillAlpha = 0.90f;
     private boolean showCalibrator;
+    private boolean showDebugHud;
 
     private DimDataHub() {}
 
@@ -179,6 +464,19 @@ public final class DimDataHub {
         listeners.remove(l);
     }
 
+    public void applyBatch(Consumer<BatchWriter> updater) {
+        if (updater == null) return;
+        boolean changed;
+        boolean naviChanged;
+        synchronized (lock) {
+            BatchWriter w = new BatchWriter();
+            updater.accept(w);
+            changed = w.changed;
+            naviChanged = w.naviChanged;
+        }
+        if (changed) notifyListeners(naviChanged);
+    }
+
     public void reloadPrefs(Context context) {
         DimPreferences prefs = new DimPreferences(context);
         synchronized (lock) {
@@ -188,22 +486,15 @@ public final class DimDataHub {
             nightDimFactor = prefs.getNightDimFactor();
             pillAlpha = prefs.getPillAlpha();
             showCalibrator = prefs.isShowCalibrator();
+            showDebugHud = prefs.isShowDebugHud();
         }
         notifyListeners(false);
     }
 
     public void updateMediaSession(
-            String pkg,
-            String title,
-            String artist,
-            String album,
-            long durationMs,
-            boolean playing,
-            long positionMs,
-            float speed,
-            Bitmap art,
-            boolean artChanged,
-            String optionalLyric) {
+            String pkg, String title, String artist, String album,
+            long durationMs, boolean playing, long positionMs, float speed,
+            Bitmap art, boolean artChanged, String optionalLyric) {
         synchronized (lock) {
             this.sourcePkg = safe(pkg);
             this.title = safe(title);
@@ -226,6 +517,19 @@ public final class DimDataHub {
         notifyListeners(false);
     }
 
+    public void updateCoverArt(String pkg, Bitmap art) {
+        if (art == null) return;
+        boolean changed = false;
+        synchronized (lock) {
+            if (pkg == null || pkg.equals(sourcePkg) || sourcePkg.isEmpty() || this.coverArt == null) {
+                this.coverArt = art;
+                this.coverVersion++;
+                changed = true;
+            }
+        }
+        if (changed) notifyListeners(false);
+    }
+
     public void updateGenericLyric(String pkg, String lyricLine) {
         String clean = safe(lyricLine).trim();
         boolean changed;
@@ -241,16 +545,9 @@ public final class DimDataHub {
         boolean cleared = false;
         synchronized (lock) {
             if (pkg == null || pkg.equals(sourcePkg) || sourcePkg.isEmpty()) {
-                title = "";
-                artist = "";
-                album = "";
-                playing = false;
-                durationMs = 0L;
-                basePositionMs = 0L;
-                coverArt = null;
-                coverVersion++;
-                genericLyric = "";
-                cleared = true;
+                title = ""; artist = ""; album = ""; playing = false;
+                durationMs = 0L; basePositionMs = 0L; coverArt = null; coverVersion++;
+                genericLyric = ""; cleared = true;
             }
         }
         if (cleared) notifyListeners(false);
@@ -262,26 +559,14 @@ public final class DimDataHub {
         synchronized (lock) {
             protoPkg = safe(pkg);
             protoLastUpdateElapsedMs = now;
-            if (status == 3 /* CLEARED */) {
-                protoTrackKey = "";
-                protoPrev = "";
-                protoCurr = "";
-                protoTrans = "";
-                protoNext = "";
-                doc = null;
-            } else if (status == 1 || status == 2 /* LOADING / EMPTY */) {
-                protoTrackKey = safe(trackKey);
-                protoPrev = "";
-                protoCurr = "";
-                protoTrans = "";
-                protoNext = "";
+            if (status == 3) {
+                protoTrackKey = ""; protoPrev = ""; protoCurr = ""; protoTrans = ""; protoNext = ""; doc = null;
+            } else if (status == 1 || status == 2) {
+                protoTrackKey = safe(trackKey); protoPrev = ""; protoCurr = ""; protoTrans = ""; protoNext = "";
                 if (status == 2) doc = null;
             } else {
                 protoTrackKey = safe(trackKey);
-                protoPrev = safe(prev1);
-                protoCurr = safe(curr);
-                protoTrans = safe(trans);
-                protoNext = safe(next1);
+                protoPrev = safe(prev1); protoCurr = safe(curr); protoTrans = safe(trans); protoNext = safe(next1);
             }
         }
         notifyListeners(false);
@@ -296,10 +581,7 @@ public final class DimDataHub {
             protoLastUpdateElapsedMs = now;
             this.doc = (parsed != null && !parsed.isEmpty()) ? parsed : null;
             if (status != 0) {
-                protoCurr = "";
-                protoPrev = "";
-                protoNext = "";
-                protoTrans = "";
+                protoCurr = ""; protoPrev = ""; protoNext = ""; protoTrans = "";
             }
         }
         notifyListeners(false);
@@ -310,14 +592,8 @@ public final class DimDataHub {
         synchronized (lock) {
             protoPkg = safe(pkg);
             protoLastUpdateElapsedMs = now;
-            if (status == 3 /* CLEARED */) {
-                protoPlaying = false;
-                protoTrackKey = "";
-                protoPrev = "";
-                protoCurr = "";
-                protoTrans = "";
-                protoNext = "";
-                doc = null;
+            if (status == 3) {
+                protoPlaying = false; protoTrackKey = ""; protoPrev = ""; protoCurr = ""; protoTrans = ""; protoNext = ""; doc = null;
             } else {
                 protoTrackKey = safe(trackKey);
                 protoPlaying = playing;
@@ -340,15 +616,11 @@ public final class DimDataHub {
     }
 
     public boolean isAmapPresenting() {
-        synchronized (lock) {
-            return amapPresenting;
-        }
+        synchronized (lock) { return amapPresenting; }
     }
 
     public boolean isNaviForceOff() {
-        synchronized (lock) {
-            return naviForceOff;
-        }
+        synchronized (lock) { return naviForceOff; }
     }
 
     public void updateNaviState(boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady, String roadName) {
@@ -357,52 +629,25 @@ public final class DimDataHub {
     }
 
     public void updateNaviState(
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            String roadName,
-            String curRoadName,
-            int nextTurnDistM,
-            int remainDistM,
-            int remainTimeSec,
-            int turnId,
-            String arrowSvg,
-            int cameraType,
-            int cameraDistM,
-            int cameraSpeed,
-            String sapaName,
-            int sapaDistM,
-            boolean laneEnabled,
-            int laneCount,
-            String laneIcons) {
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady,
+            String roadName, String curRoadName, int nextTurnDistM, int remainDistM, int remainTimeSec,
+            int turnId, String arrowSvg, int cameraType, int cameraDistM, int cameraSpeed,
+            String sapaName, int sapaDistM, boolean laneEnabled, int laneCount, String laneIcons) {
         boolean changed;
         synchronized (lock) {
-            changed = this.navigating != navigating
-                    || this.cruising != cruising
-                    || this.crossViewShowing != crossViewShowing
-                    || this.presentationReady != presentationReady
-                    || !safe(roadName).equals(this.naviRoadName)
-                    || !safe(curRoadName).equals(this.naviCurRoadName)
-                    || this.naviNextTurnDistM != nextTurnDistM
-                    || this.naviRemainDistM != remainDistM
-                    || this.naviRemainTimeSec != remainTimeSec
-                    || this.naviTurnId != turnId
-                    || !safe(arrowSvg).equals(this.naviArrowSvg)
-                    || this.naviCameraType != cameraType
-                    || this.naviCameraDistM != cameraDistM
-                    || this.naviCameraSpeed != cameraSpeed
-                    || !safe(sapaName).equals(this.naviSapaName)
-                    || this.naviSapaDistM != sapaDistM
-                    || this.naviLaneEnabled != laneEnabled
-                    || this.naviLaneCount != laneCount
+            changed = this.navigating != navigating || this.cruising != cruising
+                    || this.crossViewShowing != crossViewShowing || this.presentationReady != presentationReady
+                    || !safe(roadName).equals(this.naviRoadName) || !safe(curRoadName).equals(this.naviCurRoadName)
+                    || this.naviNextTurnDistM != nextTurnDistM || this.naviRemainDistM != remainDistM
+                    || this.naviRemainTimeSec != remainTimeSec || this.naviTurnId != turnId
+                    || !safe(arrowSvg).equals(this.naviArrowSvg) || this.naviCameraType != cameraType
+                    || this.naviCameraDistM != cameraDistM || this.naviCameraSpeed != cameraSpeed
+                    || !safe(sapaName).equals(this.naviSapaName) || this.naviSapaDistM != sapaDistM
+                    || this.naviLaneEnabled != laneEnabled || this.naviLaneCount != laneCount
                     || !safe(laneIcons).equals(this.naviLaneIcons);
-            this.navigating = navigating;
-            this.cruising = cruising;
-            this.crossViewShowing = crossViewShowing;
-            this.presentationReady = presentationReady;
-            this.naviRoadName = safe(roadName);
-            this.naviCurRoadName = safe(curRoadName);
+            this.navigating = navigating; this.cruising = cruising;
+            this.crossViewShowing = crossViewShowing; this.presentationReady = presentationReady;
+            this.naviRoadName = safe(roadName); this.naviCurRoadName = safe(curRoadName);
             this.naviNextTurnDistM = Math.max(0, nextTurnDistM);
             this.naviRemainDistM = Math.max(0, remainDistM);
             this.naviRemainTimeSec = Math.max(0, remainTimeSec);
@@ -420,247 +665,121 @@ public final class DimDataHub {
         if (changed) notifyListeners(true);
     }
 
+    public int getNaviCameraSpeed() {
+        synchronized (lock) { return naviCameraSpeed; }
+    }
+
     public void updateNightMode(boolean night) {
+        applyBatch(w -> w.setNightMode(night));
+    }
+
+    public void updateVehicleSignals(float speedKmhVal, String gearVal, String dm, String dmLabel) {
+        long now = SystemClock.elapsedRealtime();
+        applyBatch(w -> w.setVehicleSignals(speedKmhVal, gearVal, dm, dmLabel, now));
+    }
+
+    public void updateSpeed(float speedVal) {
+        if (!Float.isFinite(speedVal)) return;
+        long now = SystemClock.elapsedRealtime();
         boolean changed;
         synchronized (lock) {
-            changed = this.nightMode != night;
-            this.nightMode = night;
+            changed = numChanged(this.speedKmh, speedVal, 0.5f);
+            this.speedKmh = Math.max(0f, speedVal);
+            this.speedTimestampElapsedMs = now;
         }
         if (changed) notifyListeners(false);
     }
 
-    public void updateVehicleSignals(float speedKmh, String gear, String driveMode, String driveModeLabel) {
+    public void updateRpm(float rpmVal) {
         boolean changed;
         synchronized (lock) {
-            changed = Math.abs(this.speedKmh - speedKmh) > 0.5f
-                    || !safe(gear).equals(this.gear)
-                    || !safe(driveMode).equals(this.driveMode)
-                    || !safe(driveModeLabel).equals(this.driveModeLabel);
-            this.speedKmh = Math.max(0f, speedKmh);
-            this.gear = safe(gear);
-            this.driveMode = safe(driveMode);
-            this.driveModeLabel = safe(driveModeLabel);
+            changed = numChanged(this.rpm, rpmVal, 10f);
+            this.rpm = rpmVal;
         }
         if (changed) notifyListeners(false);
     }
 
-    public void updateExtendedTelemetry(
-            float rpm,
-            float fuelPct,
-            float evPct,
-            float rangeKm,
-            float odometerKm,
-            float tempAmbientC,
-            float tempIndoorC,
-            float coolantTempC,
-            String handbrake,
-            float tireFLKpa,
-            float tireFRKpa,
-            float tireRLKpa,
-            float tireRRKpa,
-            int tireWarnLevel,
-            boolean doorOpen,
-            String doorLabel) {
+    public void updateGear(String gearVal) {
+        String clean = safe(gearVal);
+        if (clean.isEmpty()) return;
+        long now = SystemClock.elapsedRealtime();
         boolean changed;
         synchronized (lock) {
-            changed = numChanged(this.rpm, rpm, 25f)
-                    || numChanged(this.fuelPct, fuelPct, 0.5f)
-                    || numChanged(this.evPct, evPct, 0.5f)
-                    || numChanged(this.rangeKm, rangeKm, 0.5f)
-                    || numChanged(this.odometerKm, odometerKm, 0.5f)
-                    || numChanged(this.tempAmbientC, tempAmbientC, 0.4f)
-                    || numChanged(this.tempIndoorC, tempIndoorC, 0.4f)
-                    || numChanged(this.coolantTempC, coolantTempC, 0.5f)
-                    || !safe(handbrake).equals(this.handbrake)
-                    || numChanged(this.tireFLKpa, tireFLKpa, 1f)
-                    || numChanged(this.tireFRKpa, tireFRKpa, 1f)
-                    || numChanged(this.tireRLKpa, tireRLKpa, 1f)
-                    || numChanged(this.tireRRKpa, tireRRKpa, 1f)
-                    || this.tireWarnLevel != tireWarnLevel
-                    || this.doorOpen != doorOpen
-                    || !safe(doorLabel).equals(this.doorLabel);
-            this.rpm = rpm;
-            this.fuelPct = fuelPct;
-            this.evPct = evPct;
-            this.rangeKm = rangeKm;
-            this.odometerKm = odometerKm;
-            this.tempAmbientC = tempAmbientC;
-            this.tempIndoorC = tempIndoorC;
-            this.coolantTempC = coolantTempC;
-            this.handbrake = safe(handbrake);
-            this.tireFLKpa = tireFLKpa;
-            this.tireFRKpa = tireFRKpa;
-            this.tireRLKpa = tireRLKpa;
-            this.tireRRKpa = tireRRKpa;
-            this.tireWarnLevel = tireWarnLevel;
-            this.doorOpen = doorOpen;
-            this.doorLabel = safe(doorLabel);
+            changed = !clean.equals(this.gear);
+            this.gear = clean;
+            this.gearTimestampElapsedMs = now;
         }
         if (changed) notifyListeners(false);
     }
 
-    public void updateCabinTelemetry(
-            float aqiAmbient,
-            float aqiIndoor,
-            int aqiAmbientLevel,
-            int aqiIndoorLevel,
-            String hvacPower,
-            String hvacAuto,
-            int hvacFan,
-            String hvacCirc,
-            float hvacTempDriver,
-            float hvacTempPass,
-            boolean allLocked,
-            String lockLabel,
-            float winFL,
-            float winFR,
-            float winRL,
-            float winRR,
-            boolean windowOpen,
-            String windowLabel) {
+    public void updateLock(boolean locked, String label) {
         boolean changed;
         synchronized (lock) {
-            changed = numChanged(this.aqiAmbient, aqiAmbient, 1f)
-                    || numChanged(this.aqiIndoor, aqiIndoor, 1f)
-                    || this.aqiAmbientLevel != aqiAmbientLevel
-                    || this.aqiIndoorLevel != aqiIndoorLevel
-                    || !safe(hvacPower).equals(this.hvacPower)
-                    || !safe(hvacAuto).equals(this.hvacAuto)
-                    || this.hvacFan != hvacFan
-                    || !safe(hvacCirc).equals(this.hvacCirc)
-                    || numChanged(this.hvacTempDriver, hvacTempDriver, 0.2f)
-                    || numChanged(this.hvacTempPass, hvacTempPass, 0.2f)
-                    || this.allLocked != allLocked
-                    || !safe(lockLabel).equals(this.lockLabel)
-                    || numChanged(this.winFL, winFL, 2f)
-                    || numChanged(this.winFR, winFR, 2f)
-                    || numChanged(this.winRL, winRL, 2f)
-                    || numChanged(this.winRR, winRR, 2f)
-                    || this.windowOpen != windowOpen
-                    || !safe(windowLabel).equals(this.windowLabel);
-            this.aqiAmbient = aqiAmbient;
-            this.aqiIndoor = aqiIndoor;
-            this.aqiAmbientLevel = aqiAmbientLevel;
-            this.aqiIndoorLevel = aqiIndoorLevel;
-            this.hvacPower = safe(hvacPower);
-            this.hvacAuto = safe(hvacAuto);
-            this.hvacFan = hvacFan;
-            this.hvacCirc = safe(hvacCirc);
-            this.hvacTempDriver = hvacTempDriver;
-            this.hvacTempPass = hvacTempPass;
-            this.allLocked = allLocked;
-            this.lockLabel = safe(lockLabel);
-            this.winFL = winFL;
-            this.winFR = winFR;
-            this.winRL = winRL;
-            this.winRR = winRR;
-            this.windowOpen = windowOpen;
-            this.windowLabel = safe(windowLabel);
+            changed = this.allLocked != locked || !safe(label).equals(this.lockLabel);
+            this.allLocked = locked;
+            this.lockLabel = safe(label);
         }
         if (changed) notifyListeners(false);
     }
 
-    public void updatePowerAndTripTelemetry(
-            float rangeFuelKm,
-            float rangeEvKm,
-            float avgFuel,
-            float avgEle,
-            float avgFeedback,
-            float tripFuel,
-            float tripEle,
-            float tripDistKm,
-            float tripDistDayKm,
-            float tripElePct,
-            float oilTempC,
-            float chargeRate,
-            boolean chargeConnected,
-            float pm25Ambient,
-            float pm25Indoor,
-            float co2Indoor,
-            float rain,
-            float acceleratorPct,
-            float brakePct,
-            float steeringAngle,
-            float accelMps2,
-            String engineState,
-            String ignitionState,
-            String oilLevel,
-            String beltDriver,
-            String beltPassenger,
-            boolean beltUnbuckled,
-            boolean warnFuelLow,
-            boolean warnEvLow,
-            boolean warnOilPressure,
-            boolean warnCoolantHigh,
-            boolean warnTransTempHigh) {
+    public void updateDoors(boolean open, String label) {
         boolean changed;
         synchronized (lock) {
-            changed = numChanged(this.rangeFuelKm, rangeFuelKm, 0.5f)
-                    || numChanged(this.rangeEvKm, rangeEvKm, 0.5f)
-                    || numChanged(this.avgFuel, avgFuel, 0.05f)
-                    || numChanged(this.avgEle, avgEle, 0.05f)
-                    || numChanged(this.avgFeedback, avgFeedback, 0.1f)
-                    || numChanged(this.tripFuel, tripFuel, 0.05f)
-                    || numChanged(this.tripEle, tripEle, 0.05f)
-                    || numChanged(this.tripDistKm, tripDistKm, 0.5f)
-                    || numChanged(this.tripDistDayKm, tripDistDayKm, 0.5f)
-                    || numChanged(this.tripElePct, tripElePct, 0.5f)
-                    || numChanged(this.oilTempC, oilTempC, 0.5f)
-                    || numChanged(this.chargeRate, chargeRate, 0.1f)
-                    || this.chargeConnected != chargeConnected
-                    || numChanged(this.pm25Ambient, pm25Ambient, 1f)
-                    || numChanged(this.pm25Indoor, pm25Indoor, 1f)
-                    || numChanged(this.co2Indoor, co2Indoor, 5f)
-                    || numChanged(this.rain, rain, 0.5f)
-                    || numChanged(this.acceleratorPct, acceleratorPct, 1f)
-                    || numChanged(this.brakePct, brakePct, 1f)
-                    || numChanged(this.steeringAngle, steeringAngle, 1f)
-                    || numChanged(this.accelMps2, accelMps2, 0.1f)
-                    || !safe(engineState).equals(this.engineState)
-                    || !safe(ignitionState).equals(this.ignitionState)
-                    || !safe(oilLevel).equals(this.oilLevel)
-                    || !safe(beltDriver).equals(this.beltDriver)
-                    || !safe(beltPassenger).equals(this.beltPassenger)
-                    || this.beltUnbuckled != beltUnbuckled
-                    || this.warnFuelLow != warnFuelLow
-                    || this.warnEvLow != warnEvLow
-                    || this.warnOilPressure != warnOilPressure
-                    || this.warnCoolantHigh != warnCoolantHigh
-                    || this.warnTransTempHigh != warnTransTempHigh;
-            this.rangeFuelKm = rangeFuelKm;
-            this.rangeEvKm = rangeEvKm;
-            this.avgFuel = avgFuel;
-            this.avgEle = avgEle;
-            this.avgFeedback = avgFeedback;
-            this.tripFuel = tripFuel;
-            this.tripEle = tripEle;
-            this.tripDistKm = tripDistKm;
-            this.tripDistDayKm = tripDistDayKm;
-            this.tripElePct = tripElePct;
-            this.oilTempC = oilTempC;
-            this.chargeRate = chargeRate;
-            this.chargeConnected = chargeConnected;
-            this.pm25Ambient = pm25Ambient;
-            this.pm25Indoor = pm25Indoor;
-            this.co2Indoor = co2Indoor;
-            this.rain = rain;
-            this.acceleratorPct = acceleratorPct;
-            this.brakePct = brakePct;
-            this.steeringAngle = steeringAngle;
-            this.accelMps2 = accelMps2;
-            this.engineState = safe(engineState);
-            this.ignitionState = safe(ignitionState);
-            this.oilLevel = safe(oilLevel);
-            this.beltDriver = safe(beltDriver);
-            this.beltPassenger = safe(beltPassenger);
-            this.beltUnbuckled = beltUnbuckled;
-            this.warnFuelLow = warnFuelLow;
-            this.warnEvLow = warnEvLow;
-            this.warnOilPressure = warnOilPressure;
-            this.warnCoolantHigh = warnCoolantHigh;
-            this.warnTransTempHigh = warnTransTempHigh;
+            changed = this.doorOpen != open || !safe(label).equals(this.doorLabel);
+            this.doorOpen = open;
+            this.doorLabel = safe(label);
         }
         if (changed) notifyListeners(false);
+    }
+
+    public void updateTurnSignals(boolean left, boolean right) {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.lightLeftTurn != left || this.lightRightTurn != right;
+            this.lightLeftTurn = left; this.lightRightTurn = right;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updateHazard(boolean haz) {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.hazard != haz;
+            this.hazard = haz;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updateHighBeam(boolean hb) {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.lightHighBeam != hb;
+            this.lightHighBeam = hb;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updateLowBeam(boolean lb) {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.lightLowBeam != lb;
+            this.lightLowBeam = lb;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updatePhoneBattery(boolean connected, int pct) {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.phoneConnected != connected || this.phoneBatteryPct != pct;
+            this.phoneConnected = connected;
+            this.phoneBatteryPct = pct;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updateWeather(String phen, float humidityPct, String code, String city) {
+        applyBatch(w -> w.setWeather(phen, humidityPct, code, city));
     }
 
     private static boolean numChanged(float a, float b, float eps) {
@@ -670,15 +789,11 @@ public final class DimDataHub {
     }
 
     public Bitmap getCoverArt() {
-        synchronized (lock) {
-            return coverArt;
-        }
+        synchronized (lock) { return coverArt; }
     }
 
     public long getCoverVersion() {
-        synchronized (lock) {
-            return coverVersion;
-        }
+        synchronized (lock) { return coverVersion; }
     }
 
     public boolean needsFastTick() {
@@ -690,15 +805,11 @@ public final class DimDataHub {
     }
 
     public boolean isPresentationReady() {
-        synchronized (lock) {
-            return presentationReady;
-        }
+        synchronized (lock) { return presentationReady; }
     }
 
     public boolean isNavigating() {
-        synchronized (lock) {
-            return navigating;
-        }
+        synchronized (lock) { return navigating; }
     }
 
     public DimDataSnapshot snapshot() {
@@ -728,46 +839,80 @@ public final class DimDataHub {
                     docPos = estPos;
                 }
                 LyricDocModel.Cursor cur = doc.locate(docPos);
-                lp = cur.prev;
-                lc = cur.curr;
-                lt = cur.trans;
-                ln = cur.next;
-                lProg = cur.lineProgress;
+                lp = cur.prev; lc = cur.curr; lt = cur.trans; ln = cur.next; lProg = cur.lineProgress;
             } else if (useProto && !protoCurr.isEmpty()) {
-                lp = protoPrev;
-                lc = protoCurr;
-                lt = protoTrans;
-                ln = protoNext;
+                lp = protoPrev; lc = protoCurr; lt = protoTrans; ln = protoNext;
             } else if (!genericLyric.isEmpty()) {
                 lc = genericLyric;
             }
 
             boolean active = playing || !title.isEmpty() || !lc.isEmpty() || protoPlaying;
-            return new DimDataSnapshot(
-                    title, artist, album, sourcePkg, active, playing || protoPlaying,
-                    estPos, durationMs, speed, nowElapsed,
-                    lp, lc, lt, ln, lProg,
-                    navigating, cruising, crossViewShowing, presentationReady, amapPresenting,
-                    naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
-                    naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
-                    naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons,
-                    nightMode, speedKmh, gear, driveMode, driveModeLabel,
-                    rpm, fuelPct, evPct, rangeKm, odometerKm,
-                    tempAmbientC, tempIndoorC, coolantTempC, handbrake,
-                    tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel,
-                    doorOpen, doorLabel,
-                    aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel,
-                    hvacPower, hvacAuto, hvacFan, hvacCirc, hvacTempDriver, hvacTempPass,
-                    allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel,
-                    rangeFuelKm, rangeEvKm,
-                    avgFuel, avgEle, avgFeedback,
-                    tripFuel, tripEle, tripDistKm, tripDistDayKm, tripElePct,
-                    oilTempC, chargeRate, chargeConnected,
-                    pm25Ambient, pm25Indoor, co2Indoor, rain,
-                    acceleratorPct, brakePct, steeringAngle, accelMps2,
-                    engineState, ignitionState, oilLevel, beltDriver, beltPassenger, beltUnbuckled,
-                    warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh,
-                    offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, nowWall);
+            return DimDataSnapshot.builder()
+                    .media(title, artist, album, sourcePkg, active, playing || protoPlaying, estPos, durationMs, speed, nowElapsed)
+                    .lyric(lp, lc, lt, ln, lProg)
+                    .navi(navigating, cruising, crossViewShowing, presentationReady, amapPresenting,
+                            naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
+                            naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
+                            naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons)
+                    .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
+                    .timestamps(nowElapsed, speedTimestampElapsedMs, gearTimestampElapsedMs)
+                    .extended(rpm, fuelPct, evPct, rangeKm, odometerKm,
+                            tempAmbientC, tempIndoorC, coolantTempC, handbrake,
+                            tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel, doorOpen, doorLabel)
+                    .cabin(aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel,
+                            hvacPower, hvacAuto, hvacFan, hvacCirc, hvacTempDriver, hvacTempPass,
+                            allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel)
+                    .powerTrip(rangeFuelKm, rangeEvKm, avgFuel, avgEle, avgFeedback,
+                            tripFuel, tripEle, tripDistKm, tripDistDayKm, tripElePct,
+                            oilTempC, chargeRate, chargeConnected,
+                            pm25Ambient, pm25Indoor, co2Indoor, rain,
+                            acceleratorPct, brakePct, steeringAngle, accelMps2,
+                            engineState, ignitionState, oilLevel, beltDriver, beltPassenger, beltUnbuckled,
+                            warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh)
+                    .extraSafetyAndTrip(tripDistEleKm, tripDistFuelKm, tripDurationSec,
+                            passengerOccupied, beltRow2Left, beltRow2Center, beltRow2Right,
+                            warnSteeringFault, warnTransmissionFault)
+                    .lights(lightLeftTurn, lightRightTurn, hazard, lightHighBeam, lightLowBeam,
+                            lightPosition, lightFogFront, lightFogRear)
+                    .chassisComfort(autoHold, escMode, hdc,
+                            seatHeatDriver, seatHeatPass, seatVentDriver, seatVentPass, steeringHeatLevel,
+                            sunroofPos, sunroofOpen, wpcState)
+                    .adasConnectivity(speedLimit, speeding, cellularSignal, phoneConnected, phoneBatteryPct)
+                    .weather(weatherPhenomena, weatherHumidityPct, weatherCode, weatherCity)
+                    .prefs(offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, showDebugHud, nowWall)
+                    .build();
+        }
+    }
+
+    public String dumpDiagnosticsJson() {
+        DimDataSnapshot s = snapshot();
+        try {
+            JSONObject o = new JSONObject();
+            o.put("vhalConnected", DimVehicleObserver.isVhalConnected());
+            o.put("adaptApiConnected", DimVehicleObserver.isAdaptApiConnected());
+            o.put("speedKmh", Float.isFinite(s.speedKmh) ? s.speedKmh : JSONObject.NULL);
+            o.put("gear", s.gear);
+            o.put("driveMode", s.driveModeLabel);
+            o.put("rpm", Float.isFinite(s.rpm) ? s.rpm : JSONObject.NULL);
+            o.put("fuelPct", Float.isFinite(s.fuelPct) ? s.fuelPct : JSONObject.NULL);
+            o.put("evPct", Float.isFinite(s.evPct) ? s.evPct : JSONObject.NULL);
+            o.put("rangeKm", Float.isFinite(s.rangeKm) ? s.rangeKm : JSONObject.NULL);
+            o.put("coolantTempC", Float.isFinite(s.coolantTempC) ? s.coolantTempC : JSONObject.NULL);
+            o.put("oilTempC", Float.isFinite(s.oilTempC) ? s.oilTempC : JSONObject.NULL);
+            o.put("wpcState", s.wpcState);
+            o.put("escMode", s.escMode);
+            o.put("steeringHeatLevel", s.steeringHeatLevel);
+            o.put("speedLimit", s.speedLimit);
+            o.put("speeding", s.speeding);
+            o.put("cellularSignal", s.cellularSignal);
+            o.put("phoneConnected", s.phoneConnected);
+            o.put("phoneBatteryPct", s.phoneBatteryPct);
+            o.put("weatherPhenomena", s.weatherPhenomena);
+            o.put("weatherHumidityPct", Float.isFinite(s.weatherHumidityPct) ? s.weatherHumidityPct : JSONObject.NULL);
+            o.put("digest", DimVehicleObserver.getLastLoggedDigest());
+            return o.toString();
+        } catch (Throwable ignored) {
+            return "{}";
         }
     }
 

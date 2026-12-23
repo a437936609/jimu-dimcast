@@ -1,8 +1,8 @@
-﻿/**
+/**
  * 领克 820A 仪表 DIM 预设模板与「车机能力积木库」。
  * 全部默认坐标均已避开原车 A/H 实底区并贴合 1920×720 中央主视区。
  */
-import { CANVAS_W, CANVAS_H } from "./dim-schema.js";
+import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612";
 
 function clone(o) {
   return JSON.parse(JSON.stringify(o));
@@ -666,9 +666,126 @@ export const DIM_WIDGET_BLOCKS = [
       alpha: 0.85,
     }),
   },
+  {
+    key: "clock_basic",
+    title: "简洁时钟",
+    tag: "基础",
+    desc: "支持 SimpleDateFormat 与自定义字体",
+    build: (seq) => ({
+      id: `clock_${seq}`, type: "clock", x: 760, y: 310, w: 400, h: 90,
+      format: "HH:mm", size: 76, color: "$text", align: "center",
+    }),
+  },
+  {
+    key: "cover_art_disc",
+    title: "专辑封面（旋转）",
+    tag: "音乐",
+    desc: "P 档静止旋转，行车自动停转",
+    build: (seq) => ({
+      id: `cover_${seq}`, type: "cover_art", x: 540, y: 470, w: 96, h: 96,
+      radius: 48, spinWhenPlaying: true, when: { musicActive: true },
+    }),
+  },
+  {
+    key: "progress_bar",
+    title: "播放/油电进度条",
+    tag: "基础",
+    desc: "支持 valueBind 绑定任意数值与阈值告警",
+    build: (seq) => ({
+      id: `progress_${seq}`, type: "progress", x: 650, y: 556, w: 620, h: 10,
+      radius: 5, valueBind: "music.progressPct", min: 0, max: 100,
+      color: "#33FFFFFF", highlightColor: "$accent", warnColor: "$warn",
+    }),
+  },
+  {
+    key: "image_slot",
+    title: "自定义贴图图层",
+    tag: "基础",
+    desc: "上传 PNG/JPG/WEBP（≤8MB，支持透明通道）",
+    build: (seq) => ({
+      id: `img_${seq}`, type: "image", x: 840, y: 340, w: 240, h: 120, src: "", alpha: 1,
+    }),
+  },
+  {
+    key: "map_window",
+    title: "高德地图开窗卡",
+    tag: "导航",
+    desc: "全屏主题态镂空透出高德导航（dimcast 1.5+）",
+    build: (seq) => ({
+      id: `map_win_${seq}`, type: "map", x: 520, y: 120, w: 880, h: 420,
+      radius: 24, borderColor: "$pillBorder", borderWidth: 2,
+    }),
+  },
+  {
+    key: "lights_strip",
+    title: "车灯状态指示条",
+    tag: "车灯",
+    desc: "转向/双闪/远近光/前后雾灯实时状态",
+    build: (seq) => ({
+      id: `lights_${seq}`, type: "group", x: 640, y: 270, w: 640, h: 40,
+      background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1, radius: 20,
+      children: [
+        { id: "lt", type: "text", bind: "◀ 左转", x: 16, y: 4, w: 96, h: 32, size: 18, color: "#22C55E", align: "center", when: { lightLeftTurn: true } },
+        { id: "lb", type: "text", bind: "近光", x: 124, y: 4, w: 80, h: 32, size: 18, color: "#38BDF8", align: "center", when: { lightLowBeam: true } },
+        { id: "hb", type: "text", bind: "远光", x: 212, y: 4, w: 80, h: 32, size: 18, color: "#60A5FA", align: "center", when: { lightHighBeam: true } },
+        { id: "ff", type: "text", bind: "前雾", x: 300, y: 4, w: 80, h: 32, size: 18, color: "#F59E0B", align: "center", when: { lightFogFront: true } },
+        { id: "rf", type: "text", bind: "后雾", x: 388, y: 4, w: 80, h: 32, size: 18, color: "#EF4444", align: "center", when: { lightFogRear: true } },
+        { id: "rt", type: "text", bind: "右转 ▶", x: 528, y: 4, w: 96, h: 32, size: 18, color: "#22C55E", align: "center", when: { lightRightTurn: true } },
+      ],
+    }),
+  },
+  {
+    key: "tsr_badge",
+    title: "TSR 限速牌",
+    tag: "智驾",
+    desc: "显示当前道路/电子眼限速，超速自动变红",
+    build: (seq) => ({
+      id: `tsr_${seq}`, type: "text", bind: "{{vehicle.speedLimit}}",
+      valueBind: "vehicle.speedLimit", x: 1290, y: 310, w: 84, h: 84,
+      size: 32, color: "#0F172A", background: "#FFFFFF", borderColor: "#EF4444",
+      borderWidth: 6, radius: 42, align: "center",
+      warnWhen: { speeding: true }, warnColor: "#DC2626",
+    }),
+  },
+  {
+    key: "seat_comfort",
+    title: "座椅舒适状态条",
+    tag: "舒适",
+    desc: "主/副驾加热通风档位 + 方向盘加热",
+    build: (seq) => ({
+      id: `comfort_${seq}`, type: "text",
+      bind: "主热{{vehicle.seatHeatDriver}} · 副热{{vehicle.seatHeatPass}} · 主风{{vehicle.seatVentDriver}} · 副风{{vehicle.seatVentPass}}",
+      x: 680, y: 598, w: 560, h: 34, size: 18, color: "$muted",
+      background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1, radius: 17, align: "center",
+    }),
+  },
+  {
+    key: "trip_energy_card",
+    title: "行程能耗卡",
+    tag: "能耗",
+    desc: "展示平均油耗/电耗、本次里程与纯电里程",
+    build: (seq) => ({
+      id: `trip_${seq}`, type: "text",
+      bind: "油耗 {{vehicle.avgFuel}}L · 电耗 {{vehicle.avgEle}}kWh · 行程 {{vehicle.tripDistKm}}km",
+      x: 620, y: 356, w: 680, h: 38, size: 20, color: "$text",
+      background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1, radius: 19, align: "center",
+    }),
+  },
+  {
+    key: "warn_banner",
+    title: "综合告警横幅",
+    tag: "安全",
+    desc: "仅在低油/低电/油压/水温/转向/变速箱告警时显示",
+    build: (seq) => ({
+      id: `warn_banner_${seq}`, type: "text",
+      bind: "⚠ 车辆告警 {{vehicle.warnFuelLow}} {{vehicle.warnEvLow}} {{vehicle.warnOilPressure}} {{vehicle.warnCoolantHigh}} {{vehicle.warnTransTempHigh}}",
+      x: 640, y: 240, w: 640, h: 42, size: 20, color: "#FFFFFF",
+      background: "#CC991B1B", borderColor: "$warn", borderWidth: 2, radius: 21,
+      align: "center", when: { warnActive: true },
+    }),
+  },
 ];
 
 export function cloneThemeModel(m) {
   return clone(m);
 }
-

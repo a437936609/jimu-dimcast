@@ -2,6 +2,7 @@ package com.uestcit.jimu.dimcast.data;
 
 /**
  * Immutable data snapshot fed into template binding, condition checks, safety gates, and Canvas rendering.
+ * Prefer {@link #builder()} for new call sites; legacy constructors remain for backward compatibility.
  */
 public final class DimDataSnapshot {
     public final String title;
@@ -43,10 +44,15 @@ public final class DimDataSnapshot {
     public final String naviLaneIcons;
 
     public final boolean nightMode;
+    /** {@code Float.NaN} when vehicle speed is unknown/unavailable (fails closed in safety gate). */
     public final float speedKmh;
     public final String gear; // "P", "R", "N", "D", "1".."10", ""
     public final String driveMode;
     public final String driveModeLabel;
+    /** Monotonic timestamp of this snapshot ({@code SystemClock.elapsedRealtime()}); 0 in synthetic tests. */
+    public final long nowElapsedMs;
+    public final long speedTimestampElapsedMs;
+    public final long gearTimestampElapsedMs;
 
     // Phase 3 verified 820A telemetry (NaN / empty when unavailable on device)
     public final float rpm;
@@ -97,9 +103,12 @@ public final class DimDataSnapshot {
     public final float tripDistKm;      // Trip distance km
     public final float tripDistDayKm;   // Distance today km
     public final float tripElePct;      // Pure EV driving percentage 0..100
-    public final float oilTempC;        // Engine oil temp ℃ (VHAL ENGINE_OIL_TEMP 0x11600304, ≠ coolant)
+    public final float tripDistEleKm;   // Trip distance by EV (getTripDistanceByEle)
+    public final float tripDistFuelKm;  // Trip distance by fuel (getTripDistanceByFuel)
+    public final long tripDurationSec;  // Trip duration seconds (getTripDuration)
+    public final float oilTempC;        // Engine oil temp ℃ (VHAL ENGINE_OIL_TEMP 0x11600304)
     public final float chargeRate;      // EV instantaneous charge rate (VHAL)
-    public final boolean chargeConnected; // Charge port connected (VHAL)
+    public final boolean chargeConnected;
     public final float pm25Ambient;
     public final float pm25Indoor;
     public final float co2Indoor;
@@ -108,18 +117,61 @@ public final class DimDataSnapshot {
     public final float brakePct;
     public final float steeringAngle;
     public final float accelMps2;
-    public final String engineState;    // "熄火" | "起动中" | "停机中" | "运行" | "故障" | ""
-    public final String ignitionState;  // "锁车" | "OFF" | "ACC" | "ON" | "START" | "行驶" | ""
-    public final String oilLevel;       // "正常" | "偏低" | "过低" | "过高" | ""
-    public final String beltDriver;     // "已系" | "未系" | ""
-    public final String beltPassenger;  // "已系" | "未系" | ""
-    public final boolean beltUnbuckled; // true when driver belt explicitly unbuckled
+    public final String engineState;
+    public final String ignitionState;
+    public final String oilLevel;
+    public final String beltDriver;
+    public final String beltPassenger;
+    public final boolean passengerOccupied;
+    public final String beltRow2Left;
+    public final String beltRow2Center;
+    public final String beltRow2Right;
+    public final boolean beltUnbuckled; // driver OR occupied passenger unbuckled
     public final boolean warnFuelLow;
     public final boolean warnEvLow;
     public final boolean warnOilPressure;
     public final boolean warnCoolantHigh;
     public final boolean warnTransTempHigh;
-    public final boolean warnActive;    // true when any warning flag above is active
+    public final boolean warnSteeringFault;
+    public final boolean warnTransmissionFault;
+    public final boolean warnActive;
+
+    // Phase 6 verified lighting / tell-tales / chassis / comfort / TSR / connectivity
+    public final boolean lightLeftTurn;
+    public final boolean lightRightTurn;
+    public final boolean hazard;
+    public final boolean lightHighBeam;
+    public final boolean lightLowBeam;
+    public final boolean lightPosition;
+    public final boolean lightFogFront;
+    public final boolean lightFogRear;
+
+    public final int autoHold;          // 0=关, 1=待命, 2=保持
+    public final String escMode;        // "正常" | "运动" | "关闭" | ""
+    public final boolean hdc;
+
+    public final int seatHeatDriver;    // 0..3, 4=AUTO
+    public final int seatHeatPass;      // 0..3, 4=AUTO
+    public final int seatVentDriver;    // 0..3, 4=AUTO
+    public final int seatVentPass;      // 0..3, 4=AUTO
+    public final boolean steeringHeat;
+    public final int steeringHeatLevel; // 0=关, 1=低, 2=中, 3=高, 4=AUTO
+    public final float sunroofPos;      // 0..100%
+    public final boolean sunroofOpen;
+    public final int wpcState;          // -1=未探测/关, 0=待机, 1=充电中, 2=充满, 3=异物/异常
+
+    public final int speedLimit;        // km/h, 0 when unavailable
+    public final boolean speeding;      // true when speedKmh > speedLimit + 2.0f
+
+    public final int cellularSignal;    // 0..4, -1=unknown
+    public final boolean phoneConnected;
+    public final int phoneBatteryPct;   // 0..100, -1=unknown
+
+    // Weather service enrichment (ecarx.smartcloud)
+    public final String weatherPhenomena;
+    public final float weatherHumidityPct;
+    public final String weatherCode;
+    public final String weatherCity;
 
     public final int offsetX;
     public final int offsetY;
@@ -127,591 +179,302 @@ public final class DimDataSnapshot {
     public final float nightDimFactor;
     public final float pillAlpha;
     public final boolean showCalibrator;
+    public final boolean showDebugHud;
     public final long nowWallMs;
 
+    private DimDataSnapshot(Builder b) {
+        this.title = safe(b.title);
+        this.artist = safe(b.artist);
+        this.album = safe(b.album);
+        this.sourcePkg = safe(b.sourcePkg);
+        this.musicActive = b.musicActive;
+        this.playing = b.playing;
+        this.positionMs = Math.max(0L, b.positionMs);
+        this.durationMs = Math.max(0L, b.durationMs);
+        this.playbackSpeed = b.playbackSpeed <= 0f ? 1f : b.playbackSpeed;
+        this.positionUpdatedElapsedMs = b.positionUpdatedElapsedMs;
+        this.lyricPrev = safe(b.lyricPrev);
+        this.lyricCurr = safe(b.lyricCurr);
+        this.lyricTrans = safe(b.lyricTrans);
+        this.lyricNext = safe(b.lyricNext);
+        this.lyricLineProgress = Math.max(0f, Math.min(1f, b.lyricLineProgress));
+        this.navigating = b.navigating;
+        this.cruising = b.cruising;
+        this.crossViewShowing = b.crossViewShowing;
+        this.presentationReady = b.presentationReady;
+        this.amapPresenting = b.amapPresenting;
+        this.naviRoadName = safe(b.naviRoadName);
+        this.naviCurRoadName = safe(b.naviCurRoadName);
+        this.naviNextTurnDistM = Math.max(0, b.naviNextTurnDistM);
+        this.naviRemainDistM = Math.max(0, b.naviRemainDistM);
+        this.naviRemainTimeSec = Math.max(0, b.naviRemainTimeSec);
+        this.naviTurnId = Math.max(0, b.naviTurnId);
+        this.naviArrowSvg = safe(b.naviArrowSvg);
+        this.naviCameraType = Math.max(0, b.naviCameraType);
+        this.naviCameraDistM = Math.max(0, b.naviCameraDistM);
+        this.naviCameraSpeed = Math.max(0, b.naviCameraSpeed);
+        this.naviSapaName = safe(b.naviSapaName);
+        this.naviSapaDistM = Math.max(0, b.naviSapaDistM);
+        this.naviLaneEnabled = b.naviLaneEnabled;
+        this.naviLaneCount = Math.max(0, b.naviLaneCount);
+        this.naviLaneIcons = safe(b.naviLaneIcons);
+        this.nightMode = b.nightMode;
+        this.speedKmh = Float.isFinite(b.speedKmh) ? Math.max(0f, b.speedKmh) : Float.NaN;
+        this.gear = safe(b.gear);
+        this.driveMode = safe(b.driveMode);
+        this.driveModeLabel = safe(b.driveModeLabel);
+        this.nowElapsedMs = Math.max(0L, b.nowElapsedMs);
+        this.speedTimestampElapsedMs = Math.max(0L, b.speedTimestampElapsedMs);
+        this.gearTimestampElapsedMs = Math.max(0L, b.gearTimestampElapsedMs);
+        this.rpm = b.rpm;
+        this.fuelPct = b.fuelPct;
+        this.evPct = b.evPct;
+        this.rangeKm = b.rangeKm;
+        this.odometerKm = b.odometerKm;
+        this.tempAmbientC = b.tempAmbientC;
+        this.tempIndoorC = b.tempIndoorC;
+        this.coolantTempC = b.coolantTempC;
+        this.handbrake = safe(b.handbrake);
+        this.tireFLKpa = b.tireFLKpa;
+        this.tireFRKpa = b.tireFRKpa;
+        this.tireRLKpa = b.tireRLKpa;
+        this.tireRRKpa = b.tireRRKpa;
+        this.tireWarnLevel = b.tireWarnLevel;
+        this.doorOpen = b.doorOpen;
+        this.doorLabel = safe(b.doorLabel);
+        this.aqiAmbient = b.aqiAmbient;
+        this.aqiIndoor = b.aqiIndoor;
+        this.aqiAmbientLevel = b.aqiAmbientLevel;
+        this.aqiIndoorLevel = b.aqiIndoorLevel;
+        this.hvacPower = safe(b.hvacPower);
+        this.hvacAuto = safe(b.hvacAuto);
+        this.hvacFan = b.hvacFan;
+        this.hvacCirc = safe(b.hvacCirc);
+        this.hvacTempDriver = b.hvacTempDriver;
+        this.hvacTempPass = b.hvacTempPass;
+        this.allLocked = b.allLocked;
+        this.lockLabel = safe(b.lockLabel);
+        this.winFL = b.winFL;
+        this.winFR = b.winFR;
+        this.winRL = b.winRL;
+        this.winRR = b.winRR;
+        this.windowOpen = b.windowOpen;
+        this.windowLabel = safe(b.windowLabel);
+        this.rangeFuelKm = b.rangeFuelKm;
+        this.rangeEvKm = b.rangeEvKm;
+        this.avgFuel = b.avgFuel;
+        this.avgEle = b.avgEle;
+        this.avgFeedback = b.avgFeedback;
+        this.tripFuel = b.tripFuel;
+        this.tripEle = b.tripEle;
+        this.tripDistKm = b.tripDistKm;
+        this.tripDistDayKm = b.tripDistDayKm;
+        this.tripElePct = b.tripElePct;
+        this.tripDistEleKm = b.tripDistEleKm;
+        this.tripDistFuelKm = b.tripDistFuelKm;
+        this.tripDurationSec = Math.max(0L, b.tripDurationSec);
+        this.oilTempC = b.oilTempC;
+        this.chargeRate = b.chargeRate;
+        this.chargeConnected = b.chargeConnected;
+        this.pm25Ambient = b.pm25Ambient;
+        this.pm25Indoor = b.pm25Indoor;
+        this.co2Indoor = b.co2Indoor;
+        this.rain = b.rain;
+        this.acceleratorPct = b.acceleratorPct;
+        this.brakePct = b.brakePct;
+        this.steeringAngle = b.steeringAngle;
+        this.accelMps2 = b.accelMps2;
+        this.engineState = safe(b.engineState);
+        this.ignitionState = safe(b.ignitionState);
+        this.oilLevel = safe(b.oilLevel);
+        this.beltDriver = safe(b.beltDriver);
+        this.beltPassenger = safe(b.beltPassenger);
+        this.passengerOccupied = b.passengerOccupied;
+        this.beltRow2Left = safe(b.beltRow2Left);
+        this.beltRow2Center = safe(b.beltRow2Center);
+        this.beltRow2Right = safe(b.beltRow2Right);
+        this.beltUnbuckled = b.beltUnbuckled;
+        this.warnFuelLow = b.warnFuelLow;
+        this.warnEvLow = b.warnEvLow;
+        this.warnOilPressure = b.warnOilPressure;
+        this.warnCoolantHigh = b.warnCoolantHigh;
+        this.warnTransTempHigh = b.warnTransTempHigh;
+        this.warnSteeringFault = b.warnSteeringFault;
+        this.warnTransmissionFault = b.warnTransmissionFault;
+        this.warnActive = b.warnFuelLow || b.warnEvLow || b.warnOilPressure
+                || b.warnCoolantHigh || b.warnTransTempHigh
+                || b.warnSteeringFault || b.warnTransmissionFault;
+        this.lightLeftTurn = b.lightLeftTurn;
+        this.lightRightTurn = b.lightRightTurn;
+        this.hazard = b.hazard;
+        this.lightHighBeam = b.lightHighBeam;
+        this.lightLowBeam = b.lightLowBeam;
+        this.lightPosition = b.lightPosition;
+        this.lightFogFront = b.lightFogFront;
+        this.lightFogRear = b.lightFogRear;
+        this.autoHold = b.autoHold;
+        this.escMode = safe(b.escMode);
+        this.hdc = b.hdc;
+        this.seatHeatDriver = b.seatHeatDriver;
+        this.seatHeatPass = b.seatHeatPass;
+        this.seatVentDriver = b.seatVentDriver;
+        this.seatVentPass = b.seatVentPass;
+        this.steeringHeatLevel = b.steeringHeatLevel > 0 ? b.steeringHeatLevel : (b.steeringHeat ? 1 : 0);
+        this.steeringHeat = b.steeringHeat || this.steeringHeatLevel > 0;
+        this.sunroofPos = b.sunroofPos;
+        this.sunroofOpen = b.sunroofOpen;
+        this.wpcState = b.wpcState;
+        this.speedLimit = Math.max(0, b.speedLimit);
+        this.speeding = b.speeding || (this.speedLimit > 0 && Float.isFinite(this.speedKmh)
+                && this.speedKmh > (this.speedLimit + 2.0f));
+        this.cellularSignal = b.cellularSignal;
+        this.phoneConnected = b.phoneConnected;
+        this.phoneBatteryPct = b.phoneBatteryPct;
+        this.weatherPhenomena = safe(b.weatherPhenomena);
+        this.weatherHumidityPct = b.weatherHumidityPct;
+        this.weatherCode = safe(b.weatherCode);
+        this.weatherCity = safe(b.weatherCity);
+        this.offsetX = b.offsetX;
+        this.offsetY = b.offsetY;
+        this.fontScale = b.fontScale <= 0f ? 1f : b.fontScale;
+        this.nightDimFactor = Math.max(0.25f, Math.min(1f, b.nightDimFactor));
+        this.pillAlpha = Math.max(0.2f, Math.min(1f, b.pillAlpha));
+        this.showCalibrator = b.showCalibrator;
+        this.showDebugHud = b.showDebugHud;
+        this.nowWallMs = b.nowWallMs;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    // Legacy compatibility constructors (delegating to Builder)
     public DimDataSnapshot(
-            String title,
-            String artist,
-            String album,
-            String sourcePkg,
-            boolean musicActive,
-            boolean playing,
-            long positionMs,
-            long durationMs,
-            float playbackSpeed,
-            long positionUpdatedElapsedMs,
-            String lyricPrev,
-            String lyricCurr,
-            String lyricTrans,
-            String lyricNext,
-            float lyricLineProgress,
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            String naviRoadName,
-            boolean nightMode,
-            float speedKmh,
-            String gear,
-            String driveMode,
-            String driveModeLabel,
-            int offsetX,
-            int offsetY,
-            float fontScale,
-            float nightDimFactor,
-            float pillAlpha,
-            boolean showCalibrator,
-            long nowWallMs) {
-        this(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs,
-                playbackSpeed, positionUpdatedElapsedMs, lyricPrev, lyricCurr, lyricTrans, lyricNext,
-                lyricLineProgress, navigating, cruising, crossViewShowing, presentationReady, naviRoadName,
-                nightMode, speedKmh, gear, driveMode, driveModeLabel,
-                Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN,
-                Float.NaN, Float.NaN, Float.NaN, "",
-                Float.NaN, Float.NaN, Float.NaN, Float.NaN, -1,
-                false, "",
-                offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, nowWallMs);
+            String title, String artist, String album, String sourcePkg,
+            boolean musicActive, boolean playing, long positionMs, long durationMs,
+            float playbackSpeed, long positionUpdatedElapsedMs,
+            String lyricPrev, String lyricCurr, String lyricTrans, String lyricNext, float lyricLineProgress,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady, String naviRoadName,
+            boolean nightMode, float speedKmh, String gear, String driveMode, String driveModeLabel,
+            int offsetX, int offsetY, float fontScale, float nightDimFactor, float pillAlpha,
+            boolean showCalibrator, long nowWallMs) {
+        this(builder()
+                .media(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs, playbackSpeed, positionUpdatedElapsedMs)
+                .lyric(lyricPrev, lyricCurr, lyricTrans, lyricNext, lyricLineProgress)
+                .naviBasic(navigating, cruising, crossViewShowing, presentationReady, presentationReady, naviRoadName)
+                .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
+                .prefs(offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, false, nowWallMs));
     }
 
     public DimDataSnapshot(
-            String title,
-            String artist,
-            String album,
-            String sourcePkg,
-            boolean musicActive,
-            boolean playing,
-            long positionMs,
-            long durationMs,
-            float playbackSpeed,
-            long positionUpdatedElapsedMs,
-            String lyricPrev,
-            String lyricCurr,
-            String lyricTrans,
-            String lyricNext,
-            float lyricLineProgress,
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            String naviRoadName,
-            boolean nightMode,
-            float speedKmh,
-            String gear,
-            String driveMode,
-            String driveModeLabel,
-            float rpm,
-            float fuelPct,
-            float evPct,
-            float rangeKm,
-            float odometerKm,
-            float tempAmbientC,
-            float tempIndoorC,
-            float coolantTempC,
-            String handbrake,
-            float tireFLKpa,
-            float tireFRKpa,
-            float tireRLKpa,
-            float tireRRKpa,
-            int tireWarnLevel,
-            boolean doorOpen,
-            String doorLabel,
-            int offsetX,
-            int offsetY,
-            float fontScale,
-            float nightDimFactor,
-            float pillAlpha,
-            boolean showCalibrator,
-            long nowWallMs) {
-        this(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs,
-                playbackSpeed, positionUpdatedElapsedMs, lyricPrev, lyricCurr, lyricTrans, lyricNext,
-                lyricLineProgress, navigating, cruising, crossViewShowing, presentationReady,
-                naviRoadName, "", 0, 0, 0, 0, "", 0, 0, 0, "", 0, false, 0, "",
-                nightMode, speedKmh, gear, driveMode, driveModeLabel,
-                rpm, fuelPct, evPct, rangeKm, odometerKm,
-                tempAmbientC, tempIndoorC, coolantTempC, handbrake,
-                tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel,
-                doorOpen, doorLabel,
-                Float.NaN, Float.NaN, -1, -1, "", "", -1, "", Float.NaN, Float.NaN,
-                false, "", Float.NaN, Float.NaN, Float.NaN, Float.NaN, false, "",
-                offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, nowWallMs);
+            String title, String artist, String album, String sourcePkg,
+            boolean musicActive, boolean playing, long positionMs, long durationMs,
+            float playbackSpeed, long positionUpdatedElapsedMs,
+            String lyricPrev, String lyricCurr, String lyricTrans, String lyricNext, float lyricLineProgress,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady, String naviRoadName,
+            boolean nightMode, float speedKmh, String gear, String driveMode, String driveModeLabel,
+            float rpm, float fuelPct, float evPct, float rangeKm, float odometerKm,
+            float tempAmbientC, float tempIndoorC, float coolantTempC, String handbrake,
+            float tireFLKpa, float tireFRKpa, float tireRLKpa, float tireRRKpa, int tireWarnLevel,
+            boolean doorOpen, String doorLabel,
+            int offsetX, int offsetY, float fontScale, float nightDimFactor, float pillAlpha,
+            boolean showCalibrator, long nowWallMs) {
+        this(builder()
+                .media(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs, playbackSpeed, positionUpdatedElapsedMs)
+                .lyric(lyricPrev, lyricCurr, lyricTrans, lyricNext, lyricLineProgress)
+                .naviBasic(navigating, cruising, crossViewShowing, presentationReady, presentationReady, naviRoadName)
+                .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
+                .extended(rpm, fuelPct, evPct, rangeKm, odometerKm, tempAmbientC, tempIndoorC, coolantTempC,
+                        handbrake, tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel, doorOpen, doorLabel)
+                .prefs(offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, false, nowWallMs));
     }
 
     public DimDataSnapshot(
-            String title,
-            String artist,
-            String album,
-            String sourcePkg,
-            boolean musicActive,
-            boolean playing,
-            long positionMs,
-            long durationMs,
-            float playbackSpeed,
-            long positionUpdatedElapsedMs,
-            String lyricPrev,
-            String lyricCurr,
-            String lyricTrans,
-            String lyricNext,
-            float lyricLineProgress,
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            String naviRoadName,
-            String naviCurRoadName,
-            int naviNextTurnDistM,
-            int naviRemainDistM,
-            int naviRemainTimeSec,
-            int naviTurnId,
-            String naviArrowSvg,
-            int naviCameraType,
-            int naviCameraDistM,
-            int naviCameraSpeed,
-            String naviSapaName,
-            int naviSapaDistM,
-            boolean naviLaneEnabled,
-            int naviLaneCount,
-            String naviLaneIcons,
-            boolean nightMode,
-            float speedKmh,
-            String gear,
-            String driveMode,
-            String driveModeLabel,
-            float rpm,
-            float fuelPct,
-            float evPct,
-            float rangeKm,
-            float odometerKm,
-            float tempAmbientC,
-            float tempIndoorC,
-            float coolantTempC,
-            String handbrake,
-            float tireFLKpa,
-            float tireFRKpa,
-            float tireRLKpa,
-            float tireRRKpa,
-            int tireWarnLevel,
-            boolean doorOpen,
-            String doorLabel,
-            float aqiAmbient,
-            float aqiIndoor,
-            int aqiAmbientLevel,
-            int aqiIndoorLevel,
-            String hvacPower,
-            String hvacAuto,
-            int hvacFan,
-            String hvacCirc,
-            float hvacTempDriver,
-            float hvacTempPass,
-            boolean allLocked,
-            String lockLabel,
-            float winFL,
-            float winFR,
-            float winRL,
-            float winRR,
-            boolean windowOpen,
-            String windowLabel,
-            int offsetX,
-            int offsetY,
-            float fontScale,
-            float nightDimFactor,
-            float pillAlpha,
-            boolean showCalibrator,
-            long nowWallMs) {
-        this(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs,
-                playbackSpeed, positionUpdatedElapsedMs, lyricPrev, lyricCurr, lyricTrans, lyricNext,
-                lyricLineProgress, navigating, cruising, crossViewShowing, presentationReady,
-                naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
-                naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
-                naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons,
-                nightMode, speedKmh, gear, driveMode, driveModeLabel,
-                rpm, fuelPct, evPct, rangeKm, odometerKm,
-                tempAmbientC, tempIndoorC, coolantTempC, handbrake,
-                tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel,
-                doorOpen, doorLabel,
-                aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel,
-                hvacPower, hvacAuto, hvacFan, hvacCirc, hvacTempDriver, hvacTempPass,
-                allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel,
-                Float.NaN, Float.NaN,
-                Float.NaN, Float.NaN, Float.NaN,
-                Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN,
-                Float.NaN, Float.NaN, false,
-                Float.NaN, Float.NaN, Float.NaN, Float.NaN,
-                Float.NaN, Float.NaN, Float.NaN, Float.NaN,
-                "", "", "", "", "", false,
-                false, false, false, false, false,
-                offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, nowWallMs);
+            String title, String artist, String album, String sourcePkg,
+            boolean musicActive, boolean playing, long positionMs, long durationMs,
+            float playbackSpeed, long positionUpdatedElapsedMs,
+            String lyricPrev, String lyricCurr, String lyricTrans, String lyricNext, float lyricLineProgress,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady,
+            String naviRoadName, String naviCurRoadName, int naviNextTurnDistM, int naviRemainDistM, int naviRemainTimeSec,
+            int naviTurnId, String naviArrowSvg, int naviCameraType, int naviCameraDistM, int naviCameraSpeed,
+            String naviSapaName, int naviSapaDistM, boolean naviLaneEnabled, int naviLaneCount, String naviLaneIcons,
+            boolean nightMode, float speedKmh, String gear, String driveMode, String driveModeLabel,
+            float rpm, float fuelPct, float evPct, float rangeKm, float odometerKm,
+            float tempAmbientC, float tempIndoorC, float coolantTempC, String handbrake,
+            float tireFLKpa, float tireFRKpa, float tireRLKpa, float tireRRKpa, int tireWarnLevel,
+            boolean doorOpen, String doorLabel,
+            float aqiAmbient, float aqiIndoor, int aqiAmbientLevel, int aqiIndoorLevel,
+            String hvacPower, String hvacAuto, int hvacFan, String hvacCirc,
+            float hvacTempDriver, float hvacTempPass, boolean allLocked, String lockLabel,
+            float winFL, float winFR, float winRL, float winRR, boolean windowOpen, String windowLabel,
+            int offsetX, int offsetY, float fontScale, float nightDimFactor, float pillAlpha,
+            boolean showCalibrator, long nowWallMs) {
+        this(builder()
+                .media(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs, playbackSpeed, positionUpdatedElapsedMs)
+                .lyric(lyricPrev, lyricCurr, lyricTrans, lyricNext, lyricLineProgress)
+                .navi(navigating, cruising, crossViewShowing, presentationReady, presentationReady,
+                        naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
+                        naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
+                        naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons)
+                .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
+                .extended(rpm, fuelPct, evPct, rangeKm, odometerKm, tempAmbientC, tempIndoorC, coolantTempC,
+                        handbrake, tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel, doorOpen, doorLabel)
+                .cabin(aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel, hvacPower, hvacAuto, hvacFan, hvacCirc,
+                        hvacTempDriver, hvacTempPass, allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel)
+                .prefs(offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, false, nowWallMs));
     }
 
     public DimDataSnapshot(
-            String title,
-            String artist,
-            String album,
-            String sourcePkg,
-            boolean musicActive,
-            boolean playing,
-            long positionMs,
-            long durationMs,
-            float playbackSpeed,
-            long positionUpdatedElapsedMs,
-            String lyricPrev,
-            String lyricCurr,
-            String lyricTrans,
-            String lyricNext,
-            float lyricLineProgress,
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            String naviRoadName,
-            String naviCurRoadName,
-            int naviNextTurnDistM,
-            int naviRemainDistM,
-            int naviRemainTimeSec,
-            int naviTurnId,
-            String naviArrowSvg,
-            int naviCameraType,
-            int naviCameraDistM,
-            int naviCameraSpeed,
-            String naviSapaName,
-            int naviSapaDistM,
-            boolean naviLaneEnabled,
-            int naviLaneCount,
-            String naviLaneIcons,
-            boolean nightMode,
-            float speedKmh,
-            String gear,
-            String driveMode,
-            String driveModeLabel,
-            float rpm,
-            float fuelPct,
-            float evPct,
-            float rangeKm,
-            float odometerKm,
-            float tempAmbientC,
-            float tempIndoorC,
-            float coolantTempC,
-            String handbrake,
-            float tireFLKpa,
-            float tireFRKpa,
-            float tireRLKpa,
-            float tireRRKpa,
-            int tireWarnLevel,
-            boolean doorOpen,
-            String doorLabel,
-            float aqiAmbient,
-            float aqiIndoor,
-            int aqiAmbientLevel,
-            int aqiIndoorLevel,
-            String hvacPower,
-            String hvacAuto,
-            int hvacFan,
-            String hvacCirc,
-            float hvacTempDriver,
-            float hvacTempPass,
-            boolean allLocked,
-            String lockLabel,
-            float winFL,
-            float winFR,
-            float winRL,
-            float winRR,
-            boolean windowOpen,
-            String windowLabel,
-            float rangeFuelKm,
-            float rangeEvKm,
-            float avgFuel,
-            float avgEle,
-            float avgFeedback,
-            float tripFuel,
-            float tripEle,
-            float tripDistKm,
-            float tripDistDayKm,
-            float tripElePct,
-            float oilTempC,
-            float chargeRate,
-            boolean chargeConnected,
-            float pm25Ambient,
-            float pm25Indoor,
-            float co2Indoor,
-            float rain,
-            float acceleratorPct,
-            float brakePct,
-            float steeringAngle,
-            float accelMps2,
-            String engineState,
-            String ignitionState,
-            String oilLevel,
-            String beltDriver,
-            String beltPassenger,
-            boolean beltUnbuckled,
-            boolean warnFuelLow,
-            boolean warnEvLow,
-            boolean warnOilPressure,
-            boolean warnCoolantHigh,
-            boolean warnTransTempHigh,
-            int offsetX,
-            int offsetY,
-            float fontScale,
-            float nightDimFactor,
-            float pillAlpha,
-            boolean showCalibrator,
-            long nowWallMs) {
-        this(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs,
-                playbackSpeed, positionUpdatedElapsedMs, lyricPrev, lyricCurr, lyricTrans, lyricNext,
-                lyricLineProgress, navigating, cruising, crossViewShowing, presentationReady, presentationReady,
-                naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
-                naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
-                naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons,
-                nightMode, speedKmh, gear, driveMode, driveModeLabel,
-                rpm, fuelPct, evPct, rangeKm, odometerKm,
-                tempAmbientC, tempIndoorC, coolantTempC, handbrake,
-                tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel,
-                doorOpen, doorLabel,
-                aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel,
-                hvacPower, hvacAuto, hvacFan, hvacCirc, hvacTempDriver, hvacTempPass,
-                allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel,
-                rangeFuelKm, rangeEvKm,
-                avgFuel, avgEle, avgFeedback,
-                tripFuel, tripEle, tripDistKm, tripDistDayKm, tripElePct,
-                oilTempC, chargeRate, chargeConnected,
-                pm25Ambient, pm25Indoor, co2Indoor, rain,
-                acceleratorPct, brakePct, steeringAngle, accelMps2,
-                engineState, ignitionState, oilLevel, beltDriver, beltPassenger, beltUnbuckled,
-                warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh,
-                offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, nowWallMs);
-    }
-
-    public DimDataSnapshot(
-            String title,
-            String artist,
-            String album,
-            String sourcePkg,
-            boolean musicActive,
-            boolean playing,
-            long positionMs,
-            long durationMs,
-            float playbackSpeed,
-            long positionUpdatedElapsedMs,
-            String lyricPrev,
-            String lyricCurr,
-            String lyricTrans,
-            String lyricNext,
-            float lyricLineProgress,
-            boolean navigating,
-            boolean cruising,
-            boolean crossViewShowing,
-            boolean presentationReady,
-            boolean amapPresenting,
-            String naviRoadName,
-            String naviCurRoadName,
-            int naviNextTurnDistM,
-            int naviRemainDistM,
-            int naviRemainTimeSec,
-            int naviTurnId,
-            String naviArrowSvg,
-            int naviCameraType,
-            int naviCameraDistM,
-            int naviCameraSpeed,
-            String naviSapaName,
-            int naviSapaDistM,
-            boolean naviLaneEnabled,
-            int naviLaneCount,
-            String naviLaneIcons,
-            boolean nightMode,
-            float speedKmh,
-            String gear,
-            String driveMode,
-            String driveModeLabel,
-            float rpm,
-            float fuelPct,
-            float evPct,
-            float rangeKm,
-            float odometerKm,
-            float tempAmbientC,
-            float tempIndoorC,
-            float coolantTempC,
-            String handbrake,
-            float tireFLKpa,
-            float tireFRKpa,
-            float tireRLKpa,
-            float tireRRKpa,
-            int tireWarnLevel,
-            boolean doorOpen,
-            String doorLabel,
-            float aqiAmbient,
-            float aqiIndoor,
-            int aqiAmbientLevel,
-            int aqiIndoorLevel,
-            String hvacPower,
-            String hvacAuto,
-            int hvacFan,
-            String hvacCirc,
-            float hvacTempDriver,
-            float hvacTempPass,
-            boolean allLocked,
-            String lockLabel,
-            float winFL,
-            float winFR,
-            float winRL,
-            float winRR,
-            boolean windowOpen,
-            String windowLabel,
-            float rangeFuelKm,
-            float rangeEvKm,
-            float avgFuel,
-            float avgEle,
-            float avgFeedback,
-            float tripFuel,
-            float tripEle,
-            float tripDistKm,
-            float tripDistDayKm,
-            float tripElePct,
-            float oilTempC,
-            float chargeRate,
-            boolean chargeConnected,
-            float pm25Ambient,
-            float pm25Indoor,
-            float co2Indoor,
-            float rain,
-            float acceleratorPct,
-            float brakePct,
-            float steeringAngle,
-            float accelMps2,
-            String engineState,
-            String ignitionState,
-            String oilLevel,
-            String beltDriver,
-            String beltPassenger,
-            boolean beltUnbuckled,
-            boolean warnFuelLow,
-            boolean warnEvLow,
-            boolean warnOilPressure,
-            boolean warnCoolantHigh,
-            boolean warnTransTempHigh,
-            int offsetX,
-            int offsetY,
-            float fontScale,
-            float nightDimFactor,
-            float pillAlpha,
-            boolean showCalibrator,
-            long nowWallMs) {
-        this.title = safe(title);
-        this.artist = safe(artist);
-        this.album = safe(album);
-        this.sourcePkg = safe(sourcePkg);
-        this.musicActive = musicActive;
-        this.playing = playing;
-        this.positionMs = Math.max(0L, positionMs);
-        this.durationMs = Math.max(0L, durationMs);
-        this.playbackSpeed = playbackSpeed <= 0f ? 1f : playbackSpeed;
-        this.positionUpdatedElapsedMs = positionUpdatedElapsedMs;
-        this.lyricPrev = safe(lyricPrev);
-        this.lyricCurr = safe(lyricCurr);
-        this.lyricTrans = safe(lyricTrans);
-        this.lyricNext = safe(lyricNext);
-        this.lyricLineProgress = Math.max(0f, Math.min(1f, lyricLineProgress));
-        this.navigating = navigating;
-        this.cruising = cruising;
-        this.crossViewShowing = crossViewShowing;
-        this.presentationReady = presentationReady;
-        this.amapPresenting = amapPresenting;
-        this.naviRoadName = safe(naviRoadName);
-        this.naviCurRoadName = safe(naviCurRoadName);
-        this.naviNextTurnDistM = Math.max(0, naviNextTurnDistM);
-        this.naviRemainDistM = Math.max(0, naviRemainDistM);
-        this.naviRemainTimeSec = Math.max(0, naviRemainTimeSec);
-        this.naviTurnId = Math.max(0, naviTurnId);
-        this.naviArrowSvg = safe(naviArrowSvg);
-        this.naviCameraType = Math.max(0, naviCameraType);
-        this.naviCameraDistM = Math.max(0, naviCameraDistM);
-        this.naviCameraSpeed = Math.max(0, naviCameraSpeed);
-        this.naviSapaName = safe(naviSapaName);
-        this.naviSapaDistM = Math.max(0, naviSapaDistM);
-        this.naviLaneEnabled = naviLaneEnabled;
-        this.naviLaneCount = Math.max(0, naviLaneCount);
-        this.naviLaneIcons = safe(naviLaneIcons);
-        this.nightMode = nightMode;
-        this.speedKmh = Math.max(0f, speedKmh);
-        this.gear = safe(gear);
-        this.driveMode = safe(driveMode);
-        this.driveModeLabel = safe(driveModeLabel);
-        this.rpm = rpm;
-        this.fuelPct = fuelPct;
-        this.evPct = evPct;
-        this.rangeKm = rangeKm;
-        this.odometerKm = odometerKm;
-        this.tempAmbientC = tempAmbientC;
-        this.tempIndoorC = tempIndoorC;
-        this.coolantTempC = coolantTempC;
-        this.handbrake = safe(handbrake);
-        this.tireFLKpa = tireFLKpa;
-        this.tireFRKpa = tireFRKpa;
-        this.tireRLKpa = tireRLKpa;
-        this.tireRRKpa = tireRRKpa;
-        this.tireWarnLevel = tireWarnLevel;
-        this.doorOpen = doorOpen;
-        this.doorLabel = safe(doorLabel);
-        this.aqiAmbient = aqiAmbient;
-        this.aqiIndoor = aqiIndoor;
-        this.aqiAmbientLevel = aqiAmbientLevel;
-        this.aqiIndoorLevel = aqiIndoorLevel;
-        this.hvacPower = safe(hvacPower);
-        this.hvacAuto = safe(hvacAuto);
-        this.hvacFan = hvacFan;
-        this.hvacCirc = safe(hvacCirc);
-        this.hvacTempDriver = hvacTempDriver;
-        this.hvacTempPass = hvacTempPass;
-        this.allLocked = allLocked;
-        this.lockLabel = safe(lockLabel);
-        this.winFL = winFL;
-        this.winFR = winFR;
-        this.winRL = winRL;
-        this.winRR = winRR;
-        this.windowOpen = windowOpen;
-        this.windowLabel = safe(windowLabel);
-        this.rangeFuelKm = rangeFuelKm;
-        this.rangeEvKm = rangeEvKm;
-        this.avgFuel = avgFuel;
-        this.avgEle = avgEle;
-        this.avgFeedback = avgFeedback;
-        this.tripFuel = tripFuel;
-        this.tripEle = tripEle;
-        this.tripDistKm = tripDistKm;
-        this.tripDistDayKm = tripDistDayKm;
-        this.tripElePct = tripElePct;
-        this.oilTempC = oilTempC;
-        this.chargeRate = chargeRate;
-        this.chargeConnected = chargeConnected;
-        this.pm25Ambient = pm25Ambient;
-        this.pm25Indoor = pm25Indoor;
-        this.co2Indoor = co2Indoor;
-        this.rain = rain;
-        this.acceleratorPct = acceleratorPct;
-        this.brakePct = brakePct;
-        this.steeringAngle = steeringAngle;
-        this.accelMps2 = accelMps2;
-        this.engineState = safe(engineState);
-        this.ignitionState = safe(ignitionState);
-        this.oilLevel = safe(oilLevel);
-        this.beltDriver = safe(beltDriver);
-        this.beltPassenger = safe(beltPassenger);
-        this.beltUnbuckled = beltUnbuckled;
-        this.warnFuelLow = warnFuelLow;
-        this.warnEvLow = warnEvLow;
-        this.warnOilPressure = warnOilPressure;
-        this.warnCoolantHigh = warnCoolantHigh;
-        this.warnTransTempHigh = warnTransTempHigh;
-        this.warnActive = warnFuelLow || warnEvLow || warnOilPressure || warnCoolantHigh || warnTransTempHigh;
-        this.offsetX = offsetX;
-        this.offsetY = offsetY;
-        this.fontScale = fontScale <= 0f ? 1f : fontScale;
-        this.nightDimFactor = Math.max(0.25f, Math.min(1f, nightDimFactor));
-        this.pillAlpha = Math.max(0.2f, Math.min(1f, pillAlpha));
-        this.showCalibrator = showCalibrator;
-        this.nowWallMs = nowWallMs;
+            String title, String artist, String album, String sourcePkg,
+            boolean musicActive, boolean playing, long positionMs, long durationMs,
+            float playbackSpeed, long positionUpdatedElapsedMs,
+            String lyricPrev, String lyricCurr, String lyricTrans, String lyricNext, float lyricLineProgress,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady,
+            String naviRoadName, String naviCurRoadName, int naviNextTurnDistM, int naviRemainDistM, int naviRemainTimeSec,
+            int naviTurnId, String naviArrowSvg, int naviCameraType, int naviCameraDistM, int naviCameraSpeed,
+            String naviSapaName, int naviSapaDistM, boolean naviLaneEnabled, int naviLaneCount, String naviLaneIcons,
+            boolean nightMode, float speedKmh, String gear, String driveMode, String driveModeLabel,
+            float rpm, float fuelPct, float evPct, float rangeKm, float odometerKm,
+            float tempAmbientC, float tempIndoorC, float coolantTempC, String handbrake,
+            float tireFLKpa, float tireFRKpa, float tireRLKpa, float tireRRKpa, int tireWarnLevel,
+            boolean doorOpen, String doorLabel,
+            float aqiAmbient, float aqiIndoor, int aqiAmbientLevel, int aqiIndoorLevel,
+            String hvacPower, String hvacAuto, int hvacFan, String hvacCirc,
+            float hvacTempDriver, float hvacTempPass, boolean allLocked, String lockLabel,
+            float winFL, float winFR, float winRL, float winRR, boolean windowOpen, String windowLabel,
+            float rangeFuelKm, float rangeEvKm, float avgFuel, float avgEle, float avgFeedback,
+            float tripFuel, float tripEle, float tripDistKm, float tripDistDayKm, float tripElePct,
+            float oilTempC, float chargeRate, boolean chargeConnected,
+            float pm25Ambient, float pm25Indoor, float co2Indoor, float rain,
+            float acceleratorPct, float brakePct, float steeringAngle, float accelMps2,
+            String engineState, String ignitionState, String oilLevel,
+            String beltDriver, String beltPassenger, boolean beltUnbuckled,
+            boolean warnFuelLow, boolean warnEvLow, boolean warnOilPressure,
+            boolean warnCoolantHigh, boolean warnTransTempHigh,
+            int offsetX, int offsetY, float fontScale, float nightDimFactor, float pillAlpha,
+            boolean showCalibrator, long nowWallMs) {
+        this(builder()
+                .media(title, artist, album, sourcePkg, musicActive, playing, positionMs, durationMs, playbackSpeed, positionUpdatedElapsedMs)
+                .lyric(lyricPrev, lyricCurr, lyricTrans, lyricNext, lyricLineProgress)
+                .navi(navigating, cruising, crossViewShowing, presentationReady, presentationReady,
+                        naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
+                        naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
+                        naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons)
+                .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
+                .extended(rpm, fuelPct, evPct, rangeKm, odometerKm, tempAmbientC, tempIndoorC, coolantTempC,
+                        handbrake, tireFLKpa, tireFRKpa, tireRLKpa, tireRRKpa, tireWarnLevel, doorOpen, doorLabel)
+                .cabin(aqiAmbient, aqiIndoor, aqiAmbientLevel, aqiIndoorLevel, hvacPower, hvacAuto, hvacFan, hvacCirc,
+                        hvacTempDriver, hvacTempPass, allLocked, lockLabel, winFL, winFR, winRL, winRR, windowOpen, windowLabel)
+                .powerTrip(rangeFuelKm, rangeEvKm, avgFuel, avgEle, avgFeedback, tripFuel, tripEle,
+                        tripDistKm, tripDistDayKm, tripElePct, oilTempC, chargeRate, chargeConnected,
+                        pm25Ambient, pm25Indoor, co2Indoor, rain, acceleratorPct, brakePct, steeringAngle, accelMps2,
+                        engineState, ignitionState, oilLevel, beltDriver, beltPassenger, beltUnbuckled,
+                        warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh)
+                .prefs(offsetX, offsetY, fontScale, nightDimFactor, pillAlpha, showCalibrator, false, nowWallMs));
     }
 
     public boolean isMovingOrNotParked() {
-        if (speedKmh > 0.5f) {
+        if (!Float.isFinite(speedKmh) || speedKmh > 0.5f) {
             return true;
         }
         return !gear.isEmpty() && !"P".equalsIgnoreCase(gear);
@@ -727,5 +490,223 @@ public final class DimDataSnapshot {
 
     private static String safe(String s) {
         return s == null ? "" : s;
+    }
+
+    public static final class Builder {
+        public String title = "", artist = "", album = "", sourcePkg = "";
+        public boolean musicActive, playing;
+        public long positionMs, durationMs, positionUpdatedElapsedMs;
+        public float playbackSpeed = 1f;
+        public String lyricPrev = "", lyricCurr = "", lyricTrans = "", lyricNext = "";
+        public float lyricLineProgress;
+        public boolean navigating, cruising, crossViewShowing, presentationReady, amapPresenting;
+        public String naviRoadName = "", naviCurRoadName = "", naviArrowSvg = "", naviSapaName = "", naviLaneIcons = "";
+        public int naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec, naviTurnId;
+        public int naviCameraType, naviCameraDistM, naviCameraSpeed, naviSapaDistM, naviLaneCount;
+        public boolean naviLaneEnabled;
+        public boolean nightMode;
+        public float speedKmh = Float.NaN;
+        public String gear = "", driveMode = "", driveModeLabel = "";
+        public long nowElapsedMs, speedTimestampElapsedMs, gearTimestampElapsedMs;
+        public float rpm = Float.NaN, fuelPct = Float.NaN, evPct = Float.NaN, rangeKm = Float.NaN, odometerKm = Float.NaN;
+        public float tempAmbientC = Float.NaN, tempIndoorC = Float.NaN, coolantTempC = Float.NaN;
+        public String handbrake = "", doorLabel = "";
+        public float tireFLKpa = Float.NaN, tireFRKpa = Float.NaN, tireRLKpa = Float.NaN, tireRRKpa = Float.NaN;
+        public int tireWarnLevel = -1;
+        public boolean doorOpen;
+        public float aqiAmbient = Float.NaN, aqiIndoor = Float.NaN;
+        public int aqiAmbientLevel = -1, aqiIndoorLevel = -1, hvacFan = -1;
+        public String hvacPower = "", hvacAuto = "", hvacCirc = "", lockLabel = "", windowLabel = "";
+        public float hvacTempDriver = Float.NaN, hvacTempPass = Float.NaN;
+        public boolean allLocked, windowOpen;
+        public float winFL = Float.NaN, winFR = Float.NaN, winRL = Float.NaN, winRR = Float.NaN;
+        public float rangeFuelKm = Float.NaN, rangeEvKm = Float.NaN;
+        public float avgFuel = Float.NaN, avgEle = Float.NaN, avgFeedback = Float.NaN;
+        public float tripFuel = Float.NaN, tripEle = Float.NaN, tripDistKm = Float.NaN, tripDistDayKm = Float.NaN, tripElePct = Float.NaN;
+        public float tripDistEleKm = Float.NaN, tripDistFuelKm = Float.NaN;
+        public long tripDurationSec;
+        public float oilTempC = Float.NaN, chargeRate = Float.NaN;
+        public boolean chargeConnected;
+        public float pm25Ambient = Float.NaN, pm25Indoor = Float.NaN, co2Indoor = Float.NaN, rain = Float.NaN;
+        public float acceleratorPct = Float.NaN, brakePct = Float.NaN, steeringAngle = Float.NaN, accelMps2 = Float.NaN;
+        public String engineState = "", ignitionState = "", oilLevel = "", beltDriver = "", beltPassenger = "";
+        public boolean passengerOccupied;
+        public String beltRow2Left = "", beltRow2Center = "", beltRow2Right = "";
+        public boolean beltUnbuckled, warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh;
+        public boolean warnSteeringFault, warnTransmissionFault;
+        public boolean lightLeftTurn, lightRightTurn, hazard, lightHighBeam, lightLowBeam, lightPosition, lightFogFront, lightFogRear;
+        public int autoHold;
+        public String escMode = "";
+        public boolean hdc;
+        public int seatHeatDriver, seatHeatPass, seatVentDriver, seatVentPass;
+        public boolean steeringHeat;
+        public int steeringHeatLevel;
+        public float sunroofPos = Float.NaN;
+        public boolean sunroofOpen;
+        public int wpcState = -1;
+        public int speedLimit;
+        public boolean speeding;
+        public int cellularSignal = -1;
+        public boolean phoneConnected;
+        public int phoneBatteryPct = -1;
+        public String weatherPhenomena = "", weatherCode = "", weatherCity = "";
+        public float weatherHumidityPct = Float.NaN;
+        public int offsetX, offsetY;
+        public float fontScale = 1f, nightDimFactor = 0.58f, pillAlpha = 0.9f;
+        public boolean showCalibrator, showDebugHud;
+        public long nowWallMs;
+
+        public Builder media(String title, String artist, String album, String sourcePkg,
+                             boolean musicActive, boolean playing, long posMs, long durMs, float speed, long updMs) {
+            this.title = title; this.artist = artist; this.album = album; this.sourcePkg = sourcePkg;
+            this.musicActive = musicActive; this.playing = playing; this.positionMs = posMs;
+            this.durationMs = durMs; this.playbackSpeed = speed; this.positionUpdatedElapsedMs = updMs;
+            return this;
+        }
+
+        public Builder lyric(String prev, String curr, String trans, String next, float prog) {
+            this.lyricPrev = prev; this.lyricCurr = curr; this.lyricTrans = trans;
+            this.lyricNext = next; this.lyricLineProgress = prog;
+            return this;
+        }
+
+        public Builder naviBasic(boolean nav, boolean cruise, boolean cross, boolean ready, boolean amap, String road) {
+            this.navigating = nav; this.cruising = cruise; this.crossViewShowing = cross;
+            this.presentationReady = ready; this.amapPresenting = amap; this.naviRoadName = road;
+            return this;
+        }
+
+        public Builder navi(boolean nav, boolean cruise, boolean cross, boolean ready, boolean amap,
+                            String road, String curRoad, int turnDist, int remDist, int remTime,
+                            int turnId, String arrowSvg, int camType, int camDist, int camSpd,
+                            String sapaName, int sapaDist, boolean laneEn, int laneCnt, String laneIcons) {
+            naviBasic(nav, cruise, cross, ready, amap, road);
+            this.naviCurRoadName = curRoad; this.naviNextTurnDistM = turnDist;
+            this.naviRemainDistM = remDist; this.naviRemainTimeSec = remTime;
+            this.naviTurnId = turnId; this.naviArrowSvg = arrowSvg;
+            this.naviCameraType = camType; this.naviCameraDistM = camDist; this.naviCameraSpeed = camSpd;
+            this.naviSapaName = sapaName; this.naviSapaDistM = sapaDist;
+            this.naviLaneEnabled = laneEn; this.naviLaneCount = laneCnt; this.naviLaneIcons = laneIcons;
+            return this;
+        }
+
+        public Builder vehicle(boolean night, float speedKmh, String gear, String dm, String dmLabel) {
+            this.nightMode = night; this.speedKmh = speedKmh; this.gear = gear;
+            this.driveMode = dm; this.driveModeLabel = dmLabel;
+            return this;
+        }
+
+        public Builder timestamps(long nowElapsedMs, long speedTsMs, long gearTsMs) {
+            this.nowElapsedMs = nowElapsedMs;
+            this.speedTimestampElapsedMs = speedTsMs;
+            this.gearTimestampElapsedMs = gearTsMs;
+            return this;
+        }
+
+        public Builder extended(float rpm, float fuelPct, float evPct, float rangeKm, float odoKm,
+                                float tempAmb, float tempInd, float coolant, String handbrake,
+                                float tFL, float tFR, float tRL, float tRR, int tireWarn,
+                                boolean doorOpen, String doorLabel) {
+            this.rpm = rpm; this.fuelPct = fuelPct; this.evPct = evPct; this.rangeKm = rangeKm; this.odometerKm = odoKm;
+            this.tempAmbientC = tempAmb; this.tempIndoorC = tempInd; this.coolantTempC = coolant;
+            this.handbrake = handbrake; this.tireFLKpa = tFL; this.tireFRKpa = tFR; this.tireRLKpa = tRL; this.tireRRKpa = tRR;
+            this.tireWarnLevel = tireWarn; this.doorOpen = doorOpen; this.doorLabel = doorLabel;
+            return this;
+        }
+
+        public Builder cabin(float aqiAmb, float aqiInd, int aqiAmbLvl, int aqiIndLvl,
+                             String hvacPwr, String hvacAuto, int hvacFan, String hvacCirc,
+                             float hvacTempDrv, float hvacTempPass, boolean allLocked, String lockLabel,
+                             float wFL, float wFR, float wRL, float wRR, boolean winOpen, String winLabel) {
+            this.aqiAmbient = aqiAmb; this.aqiIndoor = aqiInd;
+            this.aqiAmbientLevel = aqiAmbLvl; this.aqiIndoorLevel = aqiIndLvl;
+            this.hvacPower = hvacPwr; this.hvacAuto = hvacAuto; this.hvacFan = hvacFan; this.hvacCirc = hvacCirc;
+            this.hvacTempDriver = hvacTempDrv; this.hvacTempPass = hvacTempPass;
+            this.allLocked = allLocked; this.lockLabel = lockLabel;
+            this.winFL = wFL; this.winFR = wFR; this.winRL = wRL; this.winRR = wRR;
+            this.windowOpen = winOpen; this.windowLabel = winLabel;
+            return this;
+        }
+
+        public Builder powerTrip(float rangeFuelKm, float rangeEvKm,
+                                 float avgFuel, float avgEle, float avgFeedback,
+                                 float tripFuel, float tripEle, float tripDistKm, float tripDistDayKm, float tripElePct,
+                                 float oilTempC, float chargeRate, boolean chargeConnected,
+                                 float pm25Amb, float pm25Ind, float co2Ind, float rain,
+                                 float accelPct, float brakePct, float steerAngle, float accelMps2,
+                                 String engineState, String ignitionState, String oilLevel,
+                                 String beltDriver, String beltPassenger, boolean beltUnbuckled,
+                                 boolean warnFuelLow, boolean warnEvLow, boolean warnOilPressure,
+                                 boolean warnCoolantHigh, boolean warnTransTempHigh) {
+            this.rangeFuelKm = rangeFuelKm; this.rangeEvKm = rangeEvKm;
+            this.avgFuel = avgFuel; this.avgEle = avgEle; this.avgFeedback = avgFeedback;
+            this.tripFuel = tripFuel; this.tripEle = tripEle; this.tripDistKm = tripDistKm;
+            this.tripDistDayKm = tripDistDayKm; this.tripElePct = tripElePct;
+            this.oilTempC = oilTempC; this.chargeRate = chargeRate; this.chargeConnected = chargeConnected;
+            this.pm25Ambient = pm25Amb; this.pm25Indoor = pm25Ind; this.co2Indoor = co2Ind; this.rain = rain;
+            this.acceleratorPct = accelPct; this.brakePct = brakePct; this.steeringAngle = steerAngle; this.accelMps2 = accelMps2;
+            this.engineState = engineState; this.ignitionState = ignitionState; this.oilLevel = oilLevel;
+            this.beltDriver = beltDriver; this.beltPassenger = beltPassenger; this.beltUnbuckled = beltUnbuckled;
+            this.warnFuelLow = warnFuelLow; this.warnEvLow = warnEvLow; this.warnOilPressure = warnOilPressure;
+            this.warnCoolantHigh = warnCoolantHigh; this.warnTransTempHigh = warnTransTempHigh;
+            return this;
+        }
+
+        public Builder extraSafetyAndTrip(float distEleKm, float distFuelKm, long durationSec,
+                                          boolean passOccupied, String r2l, String r2c, String r2r,
+                                          boolean warnSteerFault, boolean warnTransFault) {
+            this.tripDistEleKm = distEleKm; this.tripDistFuelKm = distFuelKm; this.tripDurationSec = durationSec;
+            this.passengerOccupied = passOccupied;
+            this.beltRow2Left = r2l; this.beltRow2Center = r2c; this.beltRow2Right = r2r;
+            this.warnSteeringFault = warnSteerFault; this.warnTransmissionFault = warnTransFault;
+            return this;
+        }
+
+        public Builder lights(boolean lTurn, boolean rTurn, boolean haz, boolean hi, boolean lo,
+                              boolean pos, boolean fFog, boolean rFog) {
+            this.lightLeftTurn = lTurn; this.lightRightTurn = rTurn; this.hazard = haz;
+            this.lightHighBeam = hi; this.lightLowBeam = lo; this.lightPosition = pos;
+            this.lightFogFront = fFog; this.lightFogRear = rFog;
+            return this;
+        }
+
+        public Builder chassisComfort(int autoHold, String escMode, boolean hdc,
+                                      int shD, int shP, int svD, int svP, int steerHeatLvl,
+                                      float sunroofPos, boolean sunroofOpen, int wpcState) {
+            this.autoHold = autoHold; this.escMode = escMode; this.hdc = hdc;
+            this.seatHeatDriver = shD; this.seatHeatPass = shP;
+            this.seatVentDriver = svD; this.seatVentPass = svP;
+            this.steeringHeatLevel = steerHeatLvl;
+            this.steeringHeat = steerHeatLvl > 0;
+            this.sunroofPos = sunroofPos; this.sunroofOpen = sunroofOpen;
+            this.wpcState = wpcState;
+            return this;
+        }
+
+        public Builder adasConnectivity(int speedLimit, boolean speeding,
+                                        int cellularSignal, boolean phoneConnected, int phoneBatteryPct) {
+            this.speedLimit = speedLimit; this.speeding = speeding;
+            this.cellularSignal = cellularSignal; this.phoneConnected = phoneConnected; this.phoneBatteryPct = phoneBatteryPct;
+            return this;
+        }
+
+        public Builder weather(String phenomena, float humidityPct, String code, String city) {
+            this.weatherPhenomena = phenomena; this.weatherHumidityPct = humidityPct;
+            this.weatherCode = code; this.weatherCity = city;
+            return this;
+        }
+
+        public Builder prefs(int ox, int oy, float fontScale, float nightDim, float pillAlpha,
+                             boolean showCal, boolean showDebug, long nowWallMs) {
+            this.offsetX = ox; this.offsetY = oy; this.fontScale = fontScale;
+            this.nightDimFactor = nightDim; this.pillAlpha = pillAlpha;
+            this.showCalibrator = showCal; this.showDebugHud = showDebug;
+            this.nowWallMs = nowWallMs;
+            return this;
+        }
+
+        public DimDataSnapshot build() {
+            return new DimDataSnapshot(this);
+        }
     }
 }

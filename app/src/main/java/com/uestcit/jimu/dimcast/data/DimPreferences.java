@@ -16,6 +16,7 @@ public final class DimPreferences {
     private static final String KEY_PILL_ALPHA = "pill_alpha";
     private static final String KEY_CALIBRATOR = "show_calibrator";
     private static final String KEY_QUICK_BALL = "show_quick_ball";
+    private static final String KEY_DEBUG_HUD = "show_debug_hud";
 
     public static final DimMode DEFAULT_USER_MODE = DimMode.MAP_OVERLAY;
     public static final String DEFAULT_THEME_ID = "default_minimal";
@@ -27,6 +28,7 @@ public final class DimPreferences {
     public static final float DEFAULT_PILL_ALPHA = 0.90f;
     public static final boolean DEFAULT_SHOW_CALIBRATOR = false;
     public static final boolean DEFAULT_SHOW_QUICK_BALL = false;
+    public static final boolean DEFAULT_SHOW_DEBUG_HUD = false;
 
     private final SharedPreferences prefs;
 
@@ -83,6 +85,9 @@ public final class DimPreferences {
     public boolean isShowQuickBall() { return prefs.getBoolean(KEY_QUICK_BALL, DEFAULT_SHOW_QUICK_BALL); }
     public void setShowQuickBall(boolean v) { prefs.edit().putBoolean(KEY_QUICK_BALL, v).apply(); }
 
+    public boolean isShowDebugHud() { return prefs.getBoolean(KEY_DEBUG_HUD, DEFAULT_SHOW_DEBUG_HUD); }
+    public void setShowDebugHud(boolean v) { prefs.edit().putBoolean(KEY_DEBUG_HUD, v).apply(); }
+
     /** Resets only layout fine-tune parameters and calibrator overlay, preserving mode and active theme. */
     public void resetTuning() {
         prefs.edit()
@@ -108,6 +113,7 @@ public final class DimPreferences {
                 .putFloat(KEY_PILL_ALPHA, DEFAULT_PILL_ALPHA)
                 .putBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR)
                 .putBoolean(KEY_QUICK_BALL, DEFAULT_SHOW_QUICK_BALL)
+                .putBoolean(KEY_DEBUG_HUD, DEFAULT_SHOW_DEBUG_HUD)
                 .apply();
     }
 

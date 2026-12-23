@@ -1,4 +1,4 @@
-﻿/**
+/**
  * L1 主题包导出：浏览器内组装 description / wallpaper / preview / icons* / dock。
  * 壁纸 / icons* 未传则不写（装车保持车机默认，勿误打经典底模）。
  * 状态名 *Notnight/*Night 对应 xtz 文件 icons / icons_light（非 UI 白天字面）。
@@ -30,8 +30,10 @@ export function formatProviderName(author) {
  * @param {string} opts.title
  * @param {string} [opts.author]
  * @param {string} opts.introduce
- * @param {ArrayBuffer} [opts.wallpaperBytes] 用户自选壁纸海报 JPEG；缺省不写 wallpaper/
- * @param {ArrayBuffer} [opts.wallpaperVideoBytes] 可选 MP4；与海报同打进 wallpaper/
+ * @param {ArrayBuffer} [opts.wallpaperBytes] 白天壁纸海报 JPEG；缺省不写 wallpaper/
+ * @param {ArrayBuffer} [opts.wallpaperVideoBytes] 白天可选 MP4；与海报同打进 wallpaper/
+ * @param {ArrayBuffer} [opts.wallpaperNightBytes] 夜晚壁纸海报；缺省不写 night 文件（装车回落白天）
+ * @param {ArrayBuffer} [opts.wallpaperNightVideoBytes] 夜晚可选 MP4
  * @param {ArrayBuffer[]} opts.previewBytesList 车机列表封面；导出前应由模拟器截图刷新，勿只带经典模板
  * @param {Map<string, Uint8Array>} [opts.notnightIcons] fileName → png；缺省不写 icons
  * @param {Map<string, Uint8Array>} [opts.nightIcons] 缺省不写 icons_light
@@ -64,6 +66,16 @@ export async function buildXtzBlob(opts) {
   // 视频壁纸：与海报同目录；车机 WallpaperService 读此路径
   if (opts.wallpaperVideoBytes) {
     root.file("wallpaper/default_wallpaper.mp4", opts.wallpaperVideoBytes);
+  }
+  // 夜晚壁纸（积木扩展）；缺省不写 → 车机回落白天套
+  if (opts.wallpaperNightBytes) {
+    root.file("wallpaper/default_wallpaper_night.jpg", opts.wallpaperNightBytes);
+  }
+  if (opts.wallpaperNightVideoBytes) {
+    root.file(
+      "wallpaper/default_wallpaper_night.mp4",
+      opts.wallpaperNightVideoBytes
+    );
   }
   // 经典底模预览多为 png；导出按传入扩展名，默认 png
   const previewNames = opts.previewNames || [];
@@ -316,4 +328,3 @@ function md5(u8) {
   }
   return hex(a0) + hex(b0) + hex(c0) + hex(d0);
 }
-

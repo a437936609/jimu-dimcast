@@ -23,6 +23,10 @@ public enum DimVisualState {
         return this == FULL_THEME || this == IDLE_THEME;
     }
 
+    public boolean isDisplayActive() {
+        return isFullscreenTheme() || this == MAP_OVERLAY;
+    }
+
     public DimMode toLegacyEffectiveMode() {
         switch (this) {
             case OFF:

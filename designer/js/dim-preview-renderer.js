@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 高保真 1920×720 仪表 DIM Canvas 渲染器（对齐 com.uestcit.jimu.dimcast DimSceneView）。
  * 统一用于：
  * - preview.png 导出（修复旧版假横线、漏画 text/progress/cover_art/shape/group 子图层）
@@ -16,7 +16,7 @@ import {
   isWarnActive,
   matchesCondition,
   resolveThemeColor,
-} from "./dim-schema.js";
+} from "./dim-schema.js?v=td202612";
 
 export function argbToCss(hex, fallback = "transparent") {
   if (!hex || !String(hex).startsWith("#")) return fallback;
@@ -74,6 +74,34 @@ function loadImg(url) {
     img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+const loadedFontCache = new Map();
+
+async function ensureCustomFontsLoaded(model, assetUrls) {
+  if (typeof FontFace === "undefined" || !model?.fonts || !assetUrls) return;
+  for (const [fontKey, relPath] of Object.entries(model.fonts)) {
+    if (!relPath || !assetUrls.has(relPath)) continue;
+    const url = assetUrls.get(relPath);
+    const family = `dimfont_${String(fontKey).replace(/[^A-Za-z0-9_-]/g, "_")}`;
+    const cacheKey = `${family}|${url}`;
+    if (loadedFontCache.has(cacheKey)) continue;
+    loadedFontCache.set(cacheKey, "loading");
+    try {
+      const ff = new FontFace(family, `url("${url}")`);
+      await ff.load();
+      document.fonts.add(ff);
+      loadedFontCache.set(cacheKey, family);
+    } catch {
+      loadedFontCache.delete(cacheKey);
+    }
+  }
+}
+
+export function resolveFontFamilyCss(model, fontKey) {
+  if (!fontKey || !model?.fonts?.[fontKey]) return '"DM Sans", "Noto Sans SC", sans-serif';
+  const safe = `dimfont_${String(fontKey).replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  return `"${safe}", "DM Sans", "Noto Sans SC", sans-serif`;
 }
 
 function drawAlignedText(ctx, text, x, y, w, h, size, align, color, bold, fontFamily) {
@@ -308,6 +336,7 @@ export async function renderDimToCanvas(canvas, {
   const isNight = Boolean(snap?.nightMode);
   const dm = snap?.driveModeLabel || "";
   const isOverlay = mode === "mapOverlay";
+  await ensureCustomFontsLoaded(model, assetUrls);
   const imgCache = new Map();
   const preload = async (rel) => {
     if (!rel || !assetUrls?.has(rel)) return null;
@@ -441,11 +470,12 @@ export async function renderDimToCanvas(canvas, {
       } else if (l.type === "clock") {
         const txt = formatClockPattern(l.format || "HH:mm", now);
         const rawC = isWarnActive(l, NaN, snap) ? l.warnColor : l.color || "$text";
-        drawAlignedText(ctx, txt, lx, ly, lw, lh, Number(l.size || 64) * fontScale, l.align, argbToCss(resolveThemeColor(model, rawC, isNight, dm), "#FFFFFF"), true);
+        drawAlignedText(ctx, txt, lx, ly, lw, lh, Number(l.size || 64) * fontScale, l.align, argbToCss(resolveThemeColor(model, rawC, isNight, dm), "#FFFFFF"), true, resolveFontFamilyCss(model, l.font));
       } else if (l.type === "text") {
         const txt = bindTemplate(l.bind || "", snap, now);
-        const rawC = isWarnActive(l, NaN, snap) ? l.warnColor : l.color || "$text";
-        drawAlignedText(ctx, txt, lx, ly, lw, lh, Number(l.size || 24) * fontScale, l.align, argbToCss(resolveThemeColor(model, rawC, isNight, dm), "#FFFFFF"), false);
+        const boundNum = l.valueBind ? bindNumeric(l.valueBind, snap, NaN) : NaN;
+        const rawC = isWarnActive(l, boundNum, snap) ? l.warnColor : l.color || "$text";
+        drawAlignedText(ctx, txt, lx, ly, lw, lh, Number(l.size || 24) * fontScale, l.align, argbToCss(resolveThemeColor(model, rawC, isNight, dm), "#FFFFFF"), false, resolveFontFamilyCss(model, l.font));
       } else if (l.type === "lyric") {
         const hasLyric = Boolean(snap?.lyricCurr);
         const txt = hasLyric
@@ -465,21 +495,21 @@ export async function renderDimToCanvas(canvas, {
             const sideSz = Math.max(12, activeSz * 0.72);
             const activeY = lines >= 3 ? ly + lh * 0.5 - activeSz * 0.5 : ly + lh * 0.08;
             if (lines >= 3 && snap.lyricPrev) {
-              drawAlignedText(ctx, snap.lyricPrev, lx + padH, activeY - activeSz * 0.95, lw - padH * 2, sideSz + 6, sideSz, l.align, dimCol, false);
+              drawAlignedText(ctx, snap.lyricPrev, lx + padH, activeY - activeSz * 0.95, lw - padH * 2, sideSz + 6, sideSz, l.align, dimCol, false, resolveFontFamilyCss(model, l.font));
             }
-            drawAlignedText(ctx, txt, lx + padH, activeY, lw - padH * 2, activeSz + 8, activeSz, l.align, argbToCss(colHex), true);
+            drawAlignedText(ctx, txt, lx + padH, activeY, lw - padH * 2, activeSz + 8, activeSz, l.align, argbToCss(colHex), true, resolveFontFamilyCss(model, l.font));
             const sub = l.showTranslation && snap.lyricTrans ? snap.lyricTrans : snap.lyricNext;
             if (sub) {
-              drawAlignedText(ctx, sub, lx + padH, activeY + activeSz * 1.0, lw - padH * 2, sideSz + 8, sideSz, l.align, dimCol, false);
+              drawAlignedText(ctx, sub, lx + padH, activeY + activeSz * 1.0, lw - padH * 2, sideSz + 8, sideSz, l.align, dimCol, false, resolveFontFamilyCss(model, l.font));
             }
           } else {
-            drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(colHex), true);
+            drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(colHex), true, resolveFontFamilyCss(model, l.font));
             if (hasLyric && snap.lyricLineProgress > 0.01) {
               ctx.save();
               ctx.beginPath();
               ctx.rect(lx + padH, ly, (lw - padH * 2) * Math.min(1, snap.lyricLineProgress), lh);
               ctx.clip();
-              drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(hiHex), true);
+              drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(hiHex), true, resolveFontFamilyCss(model, l.font));
               ctx.restore();
             }
           }
@@ -523,9 +553,9 @@ export async function renderDimToCanvas(canvas, {
           ctx.stroke();
         }
         const vsz = Number(l.size || dia * 0.28) * fontScale;
-        drawAlignedText(ctx, hasVal ? String(Math.round(val)) : "--", lx, cy - vsz * 0.6, lw, vsz * 1.2, vsz, "center", argbToCss(activeHex, "#FFFFFF"), true);
+        drawAlignedText(ctx, hasVal ? String(Math.round(val)) : "--", lx, cy - vsz * 0.6, lw, vsz * 1.2, vsz, "center", argbToCss(activeHex, "#FFFFFF"), true, resolveFontFamilyCss(model, l.font));
         if (l.format) {
-          drawAlignedText(ctx, l.format, lx, cy + dia * 0.22, lw, Math.max(16, vsz * 0.6), Math.max(12, vsz * 0.36), "center", argbToCss(colHex, "#94A3B8"), false);
+          drawAlignedText(ctx, l.format, lx, cy + dia * 0.22, lw, Math.max(16, vsz * 0.6), Math.max(12, vsz * 0.36), "center", argbToCss(colHex, "#94A3B8"), false, resolveFontFamilyCss(model, l.font));
         }
       } else if (l.type === "spectrum") {
         const bars = Math.max(5, Math.min(24, Math.floor(lw / 14)));
@@ -628,4 +658,3 @@ export async function renderDimPreviewPngBytes(opts) {
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
-

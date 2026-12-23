@@ -149,10 +149,9 @@ public final class DimPresentationOwner {
         } else {
             // NORMAL (PURE_MAP / MAP_OVERLAY / IDLE_DEFAULT): always send once so naviservice clears
             // forceOff/theme lease and immediately replies with live amapPresenting snapshot.
-            boolean leavingThemeHost = POLICY_THEME.equals(prevPolicy) || POLICY_FALLBACK.equals(prevPolicy);
             lastSwitchTrueMs = 0L;
             sendPolicy(POLICY_NORMAL, false, false, false);
-            if (safe == DimVisualState.IDLE_DEFAULT && leavingThemeHost && !DimDataHub.get().isAmapPresenting()) {
+            if (safe == DimVisualState.IDLE_DEFAULT && !DimDataHub.get().isAmapPresenting()) {
                 invokePresentationSwitch(false);
             }
         }
@@ -201,7 +200,7 @@ public final class DimPresentationOwner {
             intent.putExtra("active", active);
             intent.putExtra("forceOff", forceOff);
             intent.putExtra("needSwitchOn", needSwitchOn);
-            appContext.sendBroadcast(intent);
+            appContext.sendBroadcast(intent, DimNaviStateReceiver.PERMISSION_NAVI);
             LogUtils.i(TAG, "Sent OWNERSHIP policy=" + policy + " active=" + active
                     + " forceOff=" + forceOff + " needSwitchOn=" + needSwitchOn);
         } catch (Throwable t) {

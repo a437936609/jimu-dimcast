@@ -182,6 +182,45 @@ export const DIM_TOKENS = [
   { key: "vehicle.warnCoolantHigh", label: "水温过高报警", group: "动态警示", sample: "", numeric: false, powertrain: "all" },
   { key: "vehicle.warnTransTempHigh", label: "变速箱高温报警", group: "动态警示", sample: "", numeric: false, powertrain: "all" },
   { key: "vehicle.warnActive", label: "任意告警激活", group: "动态警示", sample: "false", numeric: false, powertrain: "all" },
+  // Phase 6 车灯 / 底盘 / 舒适 / TSR / 网联
+  { key: "vehicle.lightLeftTurn", label: "左转向灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightRightTurn", label: "右转向灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.hazard", label: "双闪报警灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightHighBeam", label: "远光灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightLowBeam", label: "近光灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightPosition", label: "示廓灯/位置灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightFogFront", label: "前雾灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.lightFogRear", label: "后雾灯", group: "车灯指示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.autoHold", label: "AutoHold状态", group: "底盘辅助", sample: "关", numeric: false, powertrain: "all" },
+  { key: "vehicle.escMode", label: "ESC车身稳定模式", group: "底盘辅助", sample: "正常", numeric: false, powertrain: "all" },
+  { key: "vehicle.hdc", label: "HDC陡坡缓降", group: "底盘辅助", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.speedLimit", label: "TSR限速值", group: "底盘辅助", sample: "60", numeric: true, min: 0, max: 150, unit: "km/h", powertrain: "all" },
+  { key: "vehicle.speeding", label: "超速状态", group: "底盘辅助", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.seatHeatDriver", label: "主驾座椅加热(4=AUTO)", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 4, unit: "档", powertrain: "all" },
+  { key: "vehicle.seatHeatPass", label: "副驾座椅加热(4=AUTO)", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 4, unit: "档", powertrain: "all" },
+  { key: "vehicle.seatVentDriver", label: "主驾座椅通风(4=AUTO)", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 4, unit: "档", powertrain: "all" },
+  { key: "vehicle.seatVentPass", label: "副驾座椅通风(4=AUTO)", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 4, unit: "档", powertrain: "all" },
+  { key: "vehicle.steeringHeat", label: "方向盘加热", group: "舒适网联", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.steeringHeatLevel", label: "方向盘加热档位(4=AUTO)", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 4, unit: "档", powertrain: "all" },
+  { key: "vehicle.tripDistEleKm", label: "本次纯电里程 km", group: "能耗行程", sample: "21", numeric: true, min: 0, max: 500, unit: "KM", powertrain: "phev" },
+  { key: "vehicle.tripDistFuelKm", label: "本次燃油里程 km", group: "能耗行程", sample: "13", numeric: true, min: 0, max: 1000, unit: "KM", powertrain: "all" },
+  { key: "vehicle.tripDurationSec", label: "本次行程时长(s)", group: "能耗行程", sample: "1860", numeric: true, min: 0, max: 86400, unit: "s", powertrain: "all" },
+  { key: "vehicle.passengerOccupied", label: "副驾有人乘员", group: "动态警示", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.beltRow2Left", label: "后左安全带", group: "动态警示", sample: "未系", numeric: false, powertrain: "all" },
+  { key: "vehicle.beltRow2Center", label: "后中安全带", group: "动态警示", sample: "未系", numeric: false, powertrain: "all" },
+  { key: "vehicle.beltRow2Right", label: "后右安全带", group: "动态警示", sample: "未系", numeric: false, powertrain: "all" },
+  { key: "vehicle.warnSteeringFault", label: "转向助力故障报警", group: "动态警示", sample: "", numeric: false, powertrain: "all" },
+  { key: "vehicle.warnTransmissionFault", label: "变速箱故障报警", group: "动态警示", sample: "", numeric: false, powertrain: "all" },
+  { key: "weather.phenomena", label: "天气现象", group: "环境天气", sample: "晴", numeric: false, powertrain: "all" },
+  { key: "weather.humidity", label: "空气湿度%", group: "环境天气", sample: "52", numeric: true, min: 0, max: 100, unit: "%", powertrain: "all" },
+  { key: "weather.code", label: "天气代码", group: "环境天气", sample: "100", numeric: false, powertrain: "all" },
+  { key: "weather.city", label: "定位城市", group: "环境天气", sample: "成都", numeric: false, powertrain: "all" },
+  { key: "vehicle.sunroofPos", label: "天窗开启比例%", group: "舒适网联", sample: "0", numeric: true, min: 0, max: 100, unit: "%", powertrain: "all" },
+  { key: "vehicle.sunroofOpen", label: "天窗开启状态", group: "舒适网联", sample: "false", numeric: false, powertrain: "all" },
+  { key: "vehicle.wpcState", label: "无线充电状态", group: "舒适网联", sample: "未探测", numeric: false, powertrain: "all" },
+  { key: "vehicle.cellularSignal", label: "车机蜂窝信号", group: "舒适网联", sample: "4", numeric: true, min: 0, max: 4, unit: "格", powertrain: "all" },
+  { key: "vehicle.phoneConnected", label: "手机蓝牙连接", group: "舒适网联", sample: "未连接", numeric: false, powertrain: "all" },
+  { key: "vehicle.phoneBatteryPct", label: "手机电池电量%", group: "舒适网联", sample: "85", numeric: true, min: 0, max: 100, unit: "%", powertrain: "all" },
 ];
 
 export const VALUE_BIND_OPTIONS = DIM_TOKENS.filter((t) => t.numeric);
@@ -200,6 +239,27 @@ export const WHEN_BOOL_FIELDS = [
   { key: "beltUnbuckled", label: "主驾未系安全带" },
   { key: "charging", label: "充电枪已连接" },
   { key: "warnActive", label: "仪表告警激活" },
+  { key: "lightLeftTurn", label: "左转向灯开启" },
+  { key: "lightRightTurn", label: "右转向灯开启" },
+  { key: "hazard", label: "双闪报警开启" },
+  { key: "lightHighBeam", label: "远光灯开启" },
+  { key: "lightLowBeam", label: "近光灯开启" },
+  { key: "lightPosition", label: "示廓灯开启" },
+  { key: "lightFogFront", label: "前雾灯开启" },
+  { key: "lightFogRear", label: "后雾灯开启" },
+  { key: "autoHold", label: "AutoHold保持中" },
+  { key: "escSport", label: "ESC运动/关闭模式" },
+  { key: "hdc", label: "HDC陡坡缓降开启" },
+  { key: "seatHeatActive", label: "座椅加热开启" },
+  { key: "seatVentActive", label: "座椅通风开启" },
+  { key: "steeringHeat", label: "方向盘加热开启" },
+  { key: "sunroofOpen", label: "天窗开启" },
+  { key: "speeding", label: "车辆超速" },
+  { key: "wpcCharging", label: "无线充电中" },
+  { key: "handbrake", label: "电子手刹拉起" },
+  { key: "allLocked", label: "全车已落锁" },
+  { key: "engineRunning", label: "发动机运行中" },
+  { key: "phoneConnected", label: "手机蓝牙已连接" },
 ];
 
 export const TOKEN_PALETTE_KEYS = [
@@ -451,6 +511,9 @@ export function createDefaultSimState() {
     tripDistKm: 34,
     tripDistDayKm: 52,
     tripElePct: 62,
+    tripDistEleKm: 21,
+    tripDistFuelKm: 13,
+    tripDurationSec: 1860,
     oilTemp: 98,
     chargeRate: 0,
     chargeConnected: false,
@@ -467,12 +530,23 @@ export function createDefaultSimState() {
     oilLevel: "正常",
     beltDriver: "已系",
     beltPassenger: "未系",
+    passengerOccupied: false,
+    beltRow2Left: "",
+    beltRow2Center: "",
+    beltRow2Right: "",
     beltUnbuckled: false,
     warnFuelLow: false,
     warnEvLow: false,
     warnOilPressure: false,
     warnCoolantHigh: false,
     warnTransTempHigh: false,
+    warnSteeringFault: false,
+    warnTransmissionFault: false,
+    steeringHeatLevel: 0,
+    weatherPhenomena: "晴",
+    weatherHumidityPct: 52,
+    weatherCode: "100",
+    weatherCity: "成都",
     musicActive: true,
     playing: true,
     title: "FANCY",
@@ -592,6 +666,9 @@ export function buildSimSnapshot(sim) {
     tripDistKm: Number(sim.tripDistKm),
     tripDistDayKm: Number(sim.tripDistDayKm),
     tripElePct: isIce ? NaN : Number(sim.tripElePct),
+    tripDistEleKm: isIce ? NaN : Number(sim.tripDistEleKm ?? NaN),
+    tripDistFuelKm: Number(sim.tripDistFuelKm ?? NaN),
+    tripDurationSec: Number(sim.tripDurationSec ?? 0),
     oilTemp: Number(sim.oilTemp),
     chargeRate: isIce ? NaN : Number(sim.chargeRate),
     chargeConnected: Boolean(sim.chargeConnected),
@@ -608,13 +685,48 @@ export function buildSimSnapshot(sim) {
     oilLevel: String(sim.oilLevel || ""),
     beltDriver: String(sim.beltDriver || ""),
     beltPassenger: String(sim.beltPassenger || ""),
+    passengerOccupied: Boolean(sim.passengerOccupied),
+    beltRow2Left: String(sim.beltRow2Left || ""),
+    beltRow2Center: String(sim.beltRow2Center || ""),
+    beltRow2Right: String(sim.beltRow2Right || ""),
     beltUnbuckled: Boolean(sim.beltUnbuckled),
     warnFuelLow: Boolean(sim.warnFuelLow),
     warnEvLow: Boolean(sim.warnEvLow),
     warnOilPressure: Boolean(sim.warnOilPressure),
     warnCoolantHigh: Boolean(sim.warnCoolantHigh),
     warnTransTempHigh: Boolean(sim.warnTransTempHigh),
-    warnActive: Boolean(sim.warnFuelLow || sim.warnEvLow || sim.warnOilPressure || sim.warnCoolantHigh || sim.warnTransTempHigh),
+    warnSteeringFault: Boolean(sim.warnSteeringFault),
+    warnTransmissionFault: Boolean(sim.warnTransmissionFault),
+    warnActive: Boolean(sim.warnFuelLow || sim.warnEvLow || sim.warnOilPressure || sim.warnCoolantHigh || sim.warnTransTempHigh || sim.warnSteeringFault || sim.warnTransmissionFault),
+    lightLeftTurn: Boolean(sim.lightLeftTurn),
+    lightRightTurn: Boolean(sim.lightRightTurn),
+    hazard: Boolean(sim.hazard),
+    lightHighBeam: Boolean(sim.lightHighBeam),
+    lightLowBeam: Boolean(sim.lightLowBeam),
+    lightPosition: Boolean(sim.lightPosition),
+    lightFogFront: Boolean(sim.lightFogFront),
+    lightFogRear: Boolean(sim.lightFogRear),
+    autoHold: Number(sim.autoHold ?? 0),
+    escMode: String(sim.escMode || ""),
+    hdc: Boolean(sim.hdc),
+    seatHeatDriver: Number(sim.seatHeatDriver ?? 0),
+    seatHeatPass: Number(sim.seatHeatPass ?? 0),
+    seatVentDriver: Number(sim.seatVentDriver ?? 0),
+    seatVentPass: Number(sim.seatVentPass ?? 0),
+    steeringHeat: Boolean(sim.steeringHeat),
+    steeringHeatLevel: Number(sim.steeringHeatLevel ?? (sim.steeringHeat ? 1 : 0)),
+    weatherPhenomena: String(sim.weatherPhenomena || ""),
+    weatherHumidityPct: sim.weatherHumidityPct === undefined || sim.weatherHumidityPct === null ? NaN : Number(sim.weatherHumidityPct),
+    weatherCode: String(sim.weatherCode || ""),
+    weatherCity: String(sim.weatherCity || ""),
+    sunroofPos: Number(sim.sunroofPos),
+    sunroofOpen: Boolean(sim.sunroofOpen),
+    wpcState: Number(sim.wpcState ?? -1),
+    speedLimit: Number(sim.speedLimit ?? 0),
+    speeding: Boolean(sim.speeding),
+    cellularSignal: Number(sim.cellularSignal ?? -1),
+    phoneConnected: Boolean(sim.phoneConnected),
+    phoneBatteryPct: Number(sim.phoneBatteryPct ?? -1),
     offsetX: Number(sim.offsetX || 0),
     offsetY: Number(sim.offsetY || 0),
     fontScale: Number(sim.fontScale || 1),
@@ -645,6 +757,50 @@ function matchesTokenList(csv, actual) {
     .some((p) => p.trim().toLowerCase() === normActual);
 }
 
+export function toEnglishDriveMode(mode) {
+  if (!mode) return "";
+  const m = String(mode).trim();
+  const map = {
+    "经济": "ECO",
+    "舒适": "COMFORT",
+    "运动": "SPORT",
+    "越野": "OFFROAD",
+    "陡坡缓降": "HDC",
+    "纯电": "PURE",
+    "混动": "HYBRID",
+    "性能": "POWER",
+    "雪地": "SNOW",
+    "泥地": "MUD",
+    "岩石": "ROCK",
+    "插混": "PHEV",
+    "沙地": "SAND",
+    "四驱": "AWD",
+    "电量保持": "SAVE",
+    "节能混动": "ECO-HEV",
+    "标准": "NORMAL",
+    "智能四驱": "eAWD",
+    "极致节能": "ECO+",
+    "赛道": "SPORT+",
+    "自定义": "CUSTOM",
+  };
+  return map[m] || "";
+}
+
+function isEscSportOrOff(escMode) {
+  const s = String(escMode || "").toLowerCase();
+  return s.includes("运动") || s.includes("关") || s.includes("sport") || s.includes("off");
+}
+
+function isHandbrakeEngaged(handbrake) {
+  const s = String(handbrake || "").trim().toLowerCase();
+  return s === "拉起" || s === "开启" || s === "on" || s === "true" || s === "engaged";
+}
+
+function isEngineRunning(engineState) {
+  const s = String(engineState || "").trim().toLowerCase();
+  return s.includes("运行") || s.includes("启动") || s === "running" || s === "on";
+}
+
 /** 镜像 DimTemplateBinder.matches() */
 export function matchesCondition(when, snap) {
   if (!when || !snap) return true;
@@ -659,12 +815,40 @@ export function matchesCondition(when, snap) {
   if (typeof when.windowOpen === "boolean" && when.windowOpen !== snap.windowOpen) return false;
   if (typeof when.tireAlert === "boolean" && when.tireAlert !== (snap.tireWarnLevel >= 1)) return false;
   if (typeof when.hasCamera === "boolean" && when.hasCamera !== (snap.naviCameraDistM > 0)) return false;
-  if (when.driveMode && !matchesTokenList(when.driveMode, snap.driveModeLabel) && !matchesTokenList(when.driveMode, snap.driveMode)) {
+  if (
+    when.driveMode &&
+    !matchesTokenList(when.driveMode, snap.driveModeLabel) &&
+    !matchesTokenList(when.driveMode, snap.driveMode) &&
+    !matchesTokenList(when.driveMode, toEnglishDriveMode(snap.driveModeLabel))
+  ) {
     return false;
   }
   if (typeof when.beltUnbuckled === "boolean" && when.beltUnbuckled !== snap.beltUnbuckled) return false;
   if (typeof when.charging === "boolean" && when.charging !== snap.chargeConnected) return false;
   if (typeof when.warnActive === "boolean" && when.warnActive !== snap.warnActive) return false;
+  const turnLeft = typeof when.lightLeftTurn === "boolean" ? when.lightLeftTurn : when.turnLeft;
+  const turnRight = typeof when.lightRightTurn === "boolean" ? when.lightRightTurn : when.turnRight;
+  if (typeof turnLeft === "boolean" && turnLeft !== snap.lightLeftTurn) return false;
+  if (typeof turnRight === "boolean" && turnRight !== snap.lightRightTurn) return false;
+  if (typeof when.hazard === "boolean" && when.hazard !== snap.hazard) return false;
+  if (typeof when.lightHighBeam === "boolean" && when.lightHighBeam !== snap.lightHighBeam) return false;
+  if (typeof when.lightLowBeam === "boolean" && when.lightLowBeam !== snap.lightLowBeam) return false;
+  if (typeof when.lightPosition === "boolean" && when.lightPosition !== snap.lightPosition) return false;
+  if (typeof when.lightFogFront === "boolean" && when.lightFogFront !== snap.lightFogFront) return false;
+  if (typeof when.lightFogRear === "boolean" && when.lightFogRear !== snap.lightFogRear) return false;
+  if (typeof when.autoHold === "boolean" && when.autoHold !== (snap.autoHold === 2)) return false;
+  if (typeof when.escSport === "boolean" && when.escSport !== isEscSportOrOff(snap.escMode)) return false;
+  if (typeof when.hdc === "boolean" && when.hdc !== snap.hdc) return false;
+  if (typeof when.seatHeatActive === "boolean" && when.seatHeatActive !== ((snap.seatHeatDriver || 0) > 0 || (snap.seatHeatPass || 0) > 0)) return false;
+  if (typeof when.seatVentActive === "boolean" && when.seatVentActive !== ((snap.seatVentDriver || 0) > 0 || (snap.seatVentPass || 0) > 0)) return false;
+  if (typeof when.steeringHeat === "boolean" && when.steeringHeat !== snap.steeringHeat) return false;
+  if (typeof when.sunroofOpen === "boolean" && when.sunroofOpen !== snap.sunroofOpen) return false;
+  if (typeof when.speeding === "boolean" && when.speeding !== snap.speeding) return false;
+  if (typeof when.wpcCharging === "boolean" && when.wpcCharging !== (snap.wpcState === 1)) return false;
+  if (typeof when.handbrake === "boolean" && when.handbrake !== isHandbrakeEngaged(snap.handbrake)) return false;
+  if (typeof when.allLocked === "boolean" && when.allLocked !== Boolean(snap.allLocked)) return false;
+  if (typeof when.engineRunning === "boolean" && when.engineRunning !== isEngineRunning(snap.engineState)) return false;
+  if (typeof when.phoneConnected === "boolean" && when.phoneConnected !== snap.phoneConnected) return false;
   return true;
 }
 
@@ -828,6 +1012,48 @@ export function lookupToken(key, snap, now = new Date()) {
     case "vehicle.warnCoolantHigh": return snap.warnCoolantHigh ? "报警" : "";
     case "vehicle.warnTransTempHigh": return snap.warnTransTempHigh ? "报警" : "";
     case "vehicle.warnActive": return snap.warnActive ? "true" : "false";
+    case "vehicle.lightLeftTurn": return snap.lightLeftTurn ? "true" : "false";
+    case "vehicle.lightRightTurn": return snap.lightRightTurn ? "true" : "false";
+    case "vehicle.hazard": return snap.hazard ? "true" : "false";
+    case "vehicle.lightHighBeam": return snap.lightHighBeam ? "true" : "false";
+    case "vehicle.lightLowBeam": return snap.lightLowBeam ? "true" : "false";
+    case "vehicle.lightPosition": return snap.lightPosition ? "true" : "false";
+    case "vehicle.lightFogFront": return snap.lightFogFront ? "true" : "false";
+    case "vehicle.lightFogRear": return snap.lightFogRear ? "true" : "false";
+    case "vehicle.autoHold": return snap.autoHold === 2 ? "保持" : (snap.autoHold === 1 ? "待命" : "关");
+    case "vehicle.escMode": return snap.escMode || "";
+    case "vehicle.hdc": return snap.hdc ? "true" : "false";
+    case "vehicle.seatHeatDriver": return Number(snap.seatHeatDriver) === 4 ? "AUTO" : (Number(snap.seatHeatDriver) > 0 ? String(snap.seatHeatDriver) : "0");
+    case "vehicle.seatHeatPass": return Number(snap.seatHeatPass) === 4 ? "AUTO" : (Number(snap.seatHeatPass) > 0 ? String(snap.seatHeatPass) : "0");
+    case "vehicle.seatVentDriver": return Number(snap.seatVentDriver) === 4 ? "AUTO" : (Number(snap.seatVentDriver) > 0 ? String(snap.seatVentDriver) : "0");
+    case "vehicle.seatVentPass": return Number(snap.seatVentPass) === 4 ? "AUTO" : (Number(snap.seatVentPass) > 0 ? String(snap.seatVentPass) : "0");
+    case "vehicle.steeringHeat": return snap.steeringHeat ? "true" : "false";
+    case "vehicle.steeringHeatLevel": return Number(snap.steeringHeatLevel) === 4 ? "AUTO" : String(Number.isFinite(Number(snap.steeringHeatLevel)) ? snap.steeringHeatLevel : 0);
+    case "vehicle.tripDistEleKm": return fmtInt(snap.tripDistEleKm);
+    case "vehicle.tripDistFuelKm": return fmtInt(snap.tripDistFuelKm);
+    case "vehicle.tripDurationSec": return snap.tripDurationSec > 0 ? String(Math.round(snap.tripDurationSec)) : "";
+    case "vehicle.passengerOccupied": return snap.passengerOccupied ? "true" : "false";
+    case "vehicle.beltRow2Left": return snap.beltRow2Left || "";
+    case "vehicle.beltRow2Center": return snap.beltRow2Center || "";
+    case "vehicle.beltRow2Right": return snap.beltRow2Right || "";
+    case "vehicle.warnSteeringFault": return snap.warnSteeringFault ? "报警" : "";
+    case "vehicle.warnTransmissionFault": return snap.warnTransmissionFault ? "报警" : "";
+    case "weather.phenomena": return snap.weatherPhenomena || "";
+    case "weather.humidity": return fmtInt(snap.weatherHumidityPct);
+    case "weather.code": return snap.weatherCode || "";
+    case "weather.city": return snap.weatherCity || "";
+    case "vehicle.sunroof":
+    case "vehicle.sunroofPos": return fmtInt(snap.sunroofPos);
+    case "vehicle.sunroofOpen": return snap.sunroofOpen ? "true" : "false";
+    case "vehicle.wpcState": return snap.wpcState === 1 ? "充电中" : (snap.wpcState === 2 ? "已充满" : (snap.wpcState === 0 ? "待机" : (snap.wpcState === 3 ? "异物报警" : "")));
+    case "vehicle.speedLimit": return snap.speedLimit > 0 ? String(snap.speedLimit) : "";
+    case "vehicle.speeding": return snap.speeding ? "true" : "false";
+    case "vehicle.cellularSignal":
+    case "system.cellularSignal": return snap.cellularSignal >= 0 ? String(snap.cellularSignal) : "";
+    case "vehicle.phoneConnected":
+    case "system.phoneConnected": return snap.phoneConnected ? "已连接" : "未连接";
+    case "vehicle.phoneBatteryPct":
+    case "system.phoneBatteryPct": return snap.phoneBatteryPct >= 0 ? String(snap.phoneBatteryPct) : "";
     case "time.hhmm": return formatClockPattern("HH:mm", now);
     case "time.date": return formatClockPattern("M月d日 EEEE", now);
     default: return "";
@@ -837,9 +1063,9 @@ export function lookupToken(key, snap, now = new Date()) {
 export function bindNumeric(key, snap, fallback = NaN) {
   const k = String(key || "").trim().replace(/^\{\{|\}\}$/g, "").trim();
   switch (k) {
-    case "music.progressPct": return snap.musicProgressPct;
-    case "lyric.progressPct": return (snap.lyricLineProgress || 0) * 100;
-    case "vehicle.speed": return snap.speedKmh;
+    case "music.progressPct": return Number.isFinite(snap.musicProgressPct) ? snap.musicProgressPct : fallback;
+    case "lyric.progressPct": return Number.isFinite(snap.lyricLineProgress) ? snap.lyricLineProgress * 100 : fallback;
+    case "vehicle.speed": return Number.isFinite(snap.speedKmh) ? snap.speedKmh : fallback;
     case "vehicle.rpm": return Number.isFinite(snap.rpm) ? snap.rpm : fallback;
     case "vehicle.fuelPct": return Number.isFinite(snap.fuelPct) ? snap.fuelPct : fallback;
     case "vehicle.evPct": return Number.isFinite(snap.evPct) ? snap.evPct : fallback;
@@ -881,12 +1107,28 @@ export function bindNumeric(key, snap, fallback = NaN) {
     case "vehicle.brakePct": return Number.isFinite(snap.brakePct) ? snap.brakePct : fallback;
     case "vehicle.steeringAngle": return Number.isFinite(snap.steeringAngle) ? snap.steeringAngle : fallback;
     case "vehicle.accel": return Number.isFinite(snap.accel) ? snap.accel : fallback;
-    case "navi.nextTurnDistM": return snap.naviNextTurnDistM;
-    case "navi.remainDistM": return snap.naviRemainDistM;
-    case "navi.remainTimeSec": return snap.naviRemainTimeSec;
-    case "navi.cameraDistM": return snap.naviCameraDistM;
-    case "navi.cameraSpeed": return snap.naviCameraSpeed;
-    case "navi.sapaDistM": return snap.naviSapaDistM;
+    case "vehicle.seatHeatDriver": return Number.isFinite(snap.seatHeatDriver) ? snap.seatHeatDriver : fallback;
+    case "vehicle.seatHeatPass": return Number.isFinite(snap.seatHeatPass) ? snap.seatHeatPass : fallback;
+    case "vehicle.seatVentDriver": return Number.isFinite(snap.seatVentDriver) ? snap.seatVentDriver : fallback;
+    case "vehicle.seatVentPass": return Number.isFinite(snap.seatVentPass) ? snap.seatVentPass : fallback;
+    case "vehicle.steeringHeatLevel": return Number.isFinite(snap.steeringHeatLevel) ? snap.steeringHeatLevel : fallback;
+    case "vehicle.tripDistEleKm": return Number.isFinite(snap.tripDistEleKm) ? snap.tripDistEleKm : fallback;
+    case "vehicle.tripDistFuelKm": return Number.isFinite(snap.tripDistFuelKm) ? snap.tripDistFuelKm : fallback;
+    case "vehicle.tripDurationSec": return snap.tripDurationSec > 0 ? snap.tripDurationSec : fallback;
+    case "weather.humidity": return Number.isFinite(snap.weatherHumidityPct) ? snap.weatherHumidityPct : fallback;
+    case "vehicle.sunroof":
+    case "vehicle.sunroofPos": return Number.isFinite(snap.sunroofPos) ? snap.sunroofPos : fallback;
+    case "vehicle.speedLimit": return snap.speedLimit > 0 ? snap.speedLimit : fallback;
+    case "vehicle.cellularSignal":
+    case "system.cellularSignal": return snap.cellularSignal >= 0 ? snap.cellularSignal : fallback;
+    case "vehicle.phoneBatteryPct":
+    case "system.phoneBatteryPct": return snap.phoneBatteryPct >= 0 ? snap.phoneBatteryPct : fallback;
+    case "navi.nextTurnDistM": return Number.isFinite(snap.naviNextTurnDistM) ? snap.naviNextTurnDistM : fallback;
+    case "navi.remainDistM": return Number.isFinite(snap.naviRemainDistM) ? snap.naviRemainDistM : fallback;
+    case "navi.remainTimeSec": return Number.isFinite(snap.naviRemainTimeSec) ? snap.naviRemainTimeSec : fallback;
+    case "navi.cameraDistM": return Number.isFinite(snap.naviCameraDistM) ? snap.naviCameraDistM : fallback;
+    case "navi.cameraSpeed": return Number.isFinite(snap.naviCameraSpeed) ? snap.naviCameraSpeed : fallback;
+    case "navi.sapaDistM": return Number.isFinite(snap.naviSapaDistM) ? snap.naviSapaDistM : fallback;
     default: {
       const n = parseFloat(lookupToken(k, snap));
       return Number.isFinite(n) ? n : fallback;
@@ -936,8 +1178,10 @@ export function resolveThemeColor(model, raw, nightMode, driveModeLabel = "") {
   const key = str.slice(1);
   if (driveModeLabel && model?.driveModeTokens) {
     const dmKey = String(driveModeLabel).trim().toUpperCase();
+    const enKey = toEnglishDriveMode(dmKey);
     const map =
       model.driveModeTokens[dmKey] ||
+      (enKey ? model.driveModeTokens[enKey] : null) ||
       (dmKey.endsWith("+") ? model.driveModeTokens[dmKey.slice(0, -1)] : null);
     if (map && map[key]) return map[key];
   }
@@ -958,39 +1202,49 @@ export function isWarnActive(layer, numericVal, snap) {
   return false;
 }
 
-/** 镜像 TightBoundsCalculator.compute() */
+/** 镜像 TightBoundsCalculator.compute()（递归展开 group 并跳过 hidden） */
 export function computeTightBounds(layers, snap, canvasW = CANVAS_W, canvasH = CANVAS_H, padPx = 4) {
   if (!Array.isArray(layers) || !layers.length || !snap) {
     return { x: 0, y: 0, w: 0, h: 0, empty: true, memMb: 0 };
   }
   let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
   let any = false;
-  for (const layer of layers) {
-    if (!matchesCondition(layer.when, snap)) continue;
-    if (layer.type === "lyric") {
-      const hasLyric = Boolean(snap.lyricCurr);
-      const hasFallback = layer.showTitleWhenNoLyric !== false && Boolean(snap.title);
-      if (!hasLyric && !hasFallback) continue;
+  const walk = (list, originX, originY) => {
+    for (const layer of list) {
+      if (!layer || layer.hidden) continue;
+      if (!matchesCondition(layer.when, snap)) continue;
+      if (layer.type === "lyric") {
+        const hasLyric = Boolean(snap.lyricCurr);
+        const hasFallback = layer.showTitleWhenNoLyric !== false && Boolean(snap.title);
+        if (!hasLyric && !hasFallback) continue;
+      }
+      let lx = originX + Number(layer.x || 0);
+      let ly = originY + Number(layer.y || 0);
+      let lw = Number(layer.w || 0);
+      let lh = Number(layer.h || 0);
+      const cv = snap.crossViewShowing ? layer.adjustWhen?.crossView : null;
+      if (cv) {
+        if (cv.x !== undefined) lx = originX + Number(cv.x);
+        if (cv.y !== undefined) ly = originY + Number(cv.y);
+        if (cv.w !== undefined) lw = Number(cv.w);
+        if (cv.h !== undefined) lh = Number(cv.h);
+      }
+      if (layer.type === "group") {
+        if (Array.isArray(layer.children) && layer.children.length > 0) {
+          walk(layer.children, lx, ly);
+        }
+        continue;
+      }
+      if (lw <= 0 || lh <= 0) continue;
+      const pad = Math.max(0, padPx) + Math.ceil(Number(layer.borderWidth || 0));
+      minL = Math.min(minL, lx + (snap.offsetX || 0) - pad);
+      minT = Math.min(minT, ly + (snap.offsetY || 0) - pad);
+      maxR = Math.max(maxR, lx + lw + (snap.offsetX || 0) + pad);
+      maxB = Math.max(maxB, ly + lh + (snap.offsetY || 0) + pad);
+      any = true;
     }
-    let lx = Number(layer.x || 0);
-    let ly = Number(layer.y || 0);
-    let lw = Number(layer.w || 0);
-    let lh = Number(layer.h || 0);
-    const cv = snap.crossViewShowing ? layer.adjustWhen?.crossView : null;
-    if (cv) {
-      if (cv.x !== undefined) lx = Number(cv.x);
-      if (cv.y !== undefined) ly = Number(cv.y);
-      if (cv.w !== undefined) lw = Number(cv.w);
-      if (cv.h !== undefined) lh = Number(cv.h);
-    }
-    if (lw <= 0 || lh <= 0) continue;
-    const pad = Math.max(0, padPx) + Math.ceil(Number(layer.borderWidth || 0));
-    minL = Math.min(minL, lx + (snap.offsetX || 0) - pad);
-    minT = Math.min(minT, ly + (snap.offsetY || 0) - pad);
-    maxR = Math.max(maxR, lx + lw + (snap.offsetX || 0) + pad);
-    maxB = Math.max(maxB, ly + lh + (snap.offsetY || 0) + pad);
-    any = true;
-  }
+  };
+  walk(layers, 0, 0);
   if (!any) return { x: 0, y: 0, w: 0, h: 0, empty: true, memMb: 0 };
   const x = Math.max(0, Math.min(canvasW, Math.round(minL)));
   const y = Math.max(0, Math.min(canvasH, Math.round(minT)));
@@ -1014,6 +1268,51 @@ function isSafeRelPath(p) {
   return !s.startsWith("/") && !s.includes(":") && !s.includes("..");
 }
 
+const VALID_TOKEN_KEYS = new Set([
+  ...DIM_TOKENS.map((t) => t.key),
+  "vehicle.sunroof",
+  "system.cellularSignal",
+  "system.phoneConnected",
+  "system.phoneBatteryPct",
+]);
+const VALID_NUMERIC_TOKEN_KEYS = new Set([
+  ...VALUE_BIND_OPTIONS.map((t) => t.key),
+  "vehicle.sunroof",
+  "system.cellularSignal",
+  "system.phoneBatteryPct",
+]);
+const VALID_WHEN_KEYS = new Set([
+  ...WHEN_BOOL_FIELDS.map((f) => f.key),
+  "turnLeft",
+  "turnRight",
+  "gear",
+  "driveMode",
+]);
+const COLOR_HEX_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const COLOR_RGBA_RE = /^rgba?\(\s*[\d.\s,%+\/]+\)$/i;
+
+function isValidColorOrToken(val, definedTokens) {
+  if (!val) return true;
+  const s = String(val).trim();
+  if (!s) return true;
+  if (s.startsWith("$")) return definedTokens.has(s.slice(1));
+  return COLOR_HEX_RE.test(s) || COLOR_RGBA_RE.test(s) || s === "transparent";
+}
+
+function collectDefinedTokens(model) {
+  const out = new Set(TOKEN_PALETTE_KEYS.map((t) => t.key));
+  for (const k of Object.keys(model?.tokens?.day || {})) out.add(k);
+  for (const k of Object.keys(model?.tokens?.night || {})) out.add(k);
+  if (model?.driveModeTokens && typeof model.driveModeTokens === "object") {
+    for (const dm of Object.values(model.driveModeTokens)) {
+      if (dm && typeof dm === "object") {
+        for (const k of Object.keys(dm)) out.add(k);
+      }
+    }
+  }
+  return out;
+}
+
 /** 1:1 镜像 verify-dim-theme.py + A–H 分级告警（区分 A/H 实底 vs B–G 半透/字形） */
 export function validateDimTheme(model, assetsMap, geometry) {
   const errors = [];
@@ -1023,6 +1322,13 @@ export function validateDimTheme(model, assetsMap, geometry) {
   if (!model || typeof model !== "object") {
     return { ok: false, errors: ["模型对象为空"], warnings, zoneHits };
   }
+
+  const definedTokens = collectDefinedTokens(model);
+  const rawTokenKeys = new Set([
+    ...Object.keys(model?.tokens?.day || {}),
+    ...Object.keys(model?.tokens?.night || {}),
+  ]);
+  const tplRe = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
 
   const jsonBytes = new TextEncoder().encode(JSON.stringify(model)).byteLength;
   if (jsonBytes > DIM_LIMITS.maxJsonBytes) {
@@ -1086,7 +1392,7 @@ export function validateDimTheme(model, assetsMap, geometry) {
     return "translucent";
   };
 
-  const checkLayers = (layers, modeName, depth = 0) => {
+  const checkLayers = (layers, modeName, depth = 0, originX = 0, originY = 0) => {
     if (depth > DIM_LIMITS.maxGroupDepth) {
       errors.push(`${modeName}: group 嵌套超过上限 ${DIM_LIMITS.maxGroupDepth} 层`);
       return;
@@ -1107,19 +1413,60 @@ export function validateDimTheme(model, assetsMap, geometry) {
       if (!DIM_LAYER_TYPE_SET.has(l.type)) {
         errors.push(`${modeName}/${lid}: 未知图层类型 "${l.type}"`);
       }
+      if (l.hidden) {
+        warnings.push(`${modeName}/${lid}: 已设置 hidden=true（dimcast ≥1.5.6 生效，旧版引擎仍会绘制）`);
+      }
       if (l.type === "image") {
         if (!l.src) warnings.push(`${modeName}/${lid}: 贴图未上传 src（导出后不会显示）`);
         else if (!isSafeRelPath(l.src)) errors.push(`${modeName}/${lid}: 贴图路径不安全 "${l.src}"`);
         else if (!hasAsset(l.src)) errors.push(`${modeName}/${lid}: 缺少引用的贴图资源 "${l.src}"`);
       }
-      if (depth === 0 && l.type !== "svg_path") {
-        const lx = Number(l.x || 0), ly = Number(l.y || 0), lw = Number(l.w || 0), lh = Number(l.h || 0);
-        if (lx < 0 || ly < 0 || lx + lw > CANVAS_W || ly + lh > CANVAS_H) {
-          warnings.push(`${modeName}/${lid}: 超出 1920×720 逻辑画布 (${lx},${ly},${lw}×${lh})`);
+      if (typeof l.bind === "string" && l.bind.includes("{{")) {
+        tplRe.lastIndex = 0;
+        let m;
+        while ((m = tplRe.exec(l.bind)) !== null) {
+          if (!VALID_TOKEN_KEYS.has(m[1])) {
+            warnings.push(`${modeName}/${lid}: bind 含未知变量 {{${m[1]}}}`);
+          }
+        }
+      }
+      if (l.valueBind) {
+        const vb = String(l.valueBind).trim().replace(/^\{\{|\}\}$/g, "").trim();
+        if (vb && !VALID_NUMERIC_TOKEN_KEYS.has(vb)) {
+          warnings.push(`${modeName}/${lid}: valueBind "${vb}" 不是已登记的数值信号`);
+        }
+      }
+      for (const [condLabel, condObj] of [["when", l.when], ["warnWhen", l.warnWhen]]) {
+        if (condObj && typeof condObj === "object") {
+          for (const wk of Object.keys(condObj)) {
+            if (!VALID_WHEN_KEYS.has(wk)) {
+              warnings.push(`${modeName}/${lid}: ${condLabel} 含未知条件键 "${wk}"`);
+            }
+          }
+        }
+      }
+      for (const ck of ["color", "highlightColor", "background", "borderColor", "strokeColor", "dimColor", "warnColor"]) {
+        const cv = l[ck];
+        if (!cv) continue;
+        if (String(cv).trim().startsWith("$")) {
+          const tName = String(cv).trim().slice(1);
+          if (!rawTokenKeys.has(tName) && !definedTokens.has(tName)) {
+            warnings.push(`${modeName}/${lid}: ${ck} 引用了未定义的色板变量 "${cv}"`);
+          }
+        } else if (!isValidColorOrToken(cv, definedTokens)) {
+          warnings.push(`${modeName}/${lid}: ${ck} 色值格式无效 "${cv}"`);
+        }
+      }
+      const absX = originX + Number(l.x || 0);
+      const absY = originY + Number(l.y || 0);
+      const lw = Number(l.w || 0), lh = Number(l.h || 0);
+      if (!l.hidden && l.type !== "svg_path" && l.type !== "group") {
+        if (absX < 0 || absY < 0 || absX + lw > CANVAS_W || absY + lh > CANVAS_H) {
+          warnings.push(`${modeName}/${lid}: 超出 1920×720 逻辑画布 (${absX},${absY},${lw}×${lh})`);
         }
         for (const z of zones) {
           const [bx, by, bw, bh] = z.bbox || [0, 0, 0, 0];
-          if (rectsOverlap(lx, ly, lw, lh, bx, by, bw, bh)) {
+          if (rectsOverlap(absX, absY, lw, lh, bx, by, bw, bh)) {
             const sev = zoneSeverity(z);
             zoneHits.push({ mode: modeName, layerId: lid, zoneId: z.id, zoneName: z.name, severity: sev });
             if (sev === "opaque") {
@@ -1129,7 +1476,7 @@ export function validateDimTheme(model, assetsMap, geometry) {
         }
       }
       if (l.type === "group") {
-        checkLayers(l.children || [], `${modeName}/${lid}`, depth + 1);
+        checkLayers(l.children || [], `${modeName}/${lid}`, depth + 1, absX, absY);
       }
     });
   };
