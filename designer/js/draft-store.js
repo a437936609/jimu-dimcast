@@ -102,7 +102,7 @@ export async function saveDraftNightVideo(bytes) {
     if (!bytes || (bytes.byteLength !== undefined && bytes.byteLength === 0)) {
       store.delete(IDB_NIGHT_VIDEO_KEY);
     } else {
-      const u8 = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array(bytes);
+      const u8 = new Uint8Array(bytes);
       store.put(u8.slice().buffer, IDB_NIGHT_VIDEO_KEY);
     }
     tx.oncomplete = () => { db.close(); resolve(); };
@@ -313,8 +313,8 @@ function objToMap(obj) {
  * @param {object} draft 可 JSON 序列化的草稿（图已转 base64）
  */
 export function saveDraft(draft) {
-  const payload = JSON.stringify({ ...draft, savedAt: Date.now() });
   try {
+    const payload = JSON.stringify({ ...draft, savedAt: Date.now() });
     localStorage.setItem(KEY, payload);
     return { ok: true };
   } catch (e) {
@@ -329,6 +329,8 @@ export function saveDraft(draft) {
         dockPanelOverridesNight: {},
         wallpaperB64: null,
         wallpaperVideoB64: null,
+        wallpaperNightB64: null,
+        wallpaperNightVideoB64: null,
         iconsSlim: true,
         savedAt: Date.now(),
       };
@@ -357,6 +359,7 @@ export function clearDraft() {
     /* ignore */
   }
   clearDraftVideo();
+  clearDraftNightVideo();
   clearDraftImportedRro();
   clearDraftDimAssets();
 }

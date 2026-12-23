@@ -109,7 +109,7 @@ export async function buildXtzBlob(opts) {
     }
   }
 
-  // 可选 DIM 开放仪表主题：写入 dim/ 子目录，不影响 18 个原厂 RRO
+  // 可选 DIM 开放仪表主题：写入 dim/ 子目录，不影响 19 个原厂 RRO
   const dimFiles = opts.dimFiles;
   if (dimFiles) {
     const entries =

@@ -101,12 +101,12 @@
 
         <!-- 导航状态广播改由 DimCastService 动态注册接收（Android 9 拦截静态接收器接收隐式 dim.STATE） -->
 
-        <!-- 外部控制入口（供 jimu.autotask / 快捷方式 / 系统工具切换四态与主题） -->
+        <!-- 外部控制入口（与 DimCastService 同权 OPENAPI_NAVI_PERMISSION；供 thememanager / autotask 等受权调用） -->
         <receiver
             android:name=".service.DimControlReceiver"
             android:enabled="true"
             android:exported="true"
-            android:permission="ecarx.oem.permission.OPENAPI_MEDIACENTER_PERMISSION">
+            android:permission="ecarx.oem.permission.OPENAPI_NAVI_PERMISSION">
             <intent-filter>
                 <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_MODE" />
                 <action android:name="com.uestcit.jimu.dimcast.ACTION_SET_THEME" />

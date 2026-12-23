@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 import com.uestcit.jimu.dimcast.data.DimPreferences;
 import com.uestcit.jimu.dimcast.mode.DimMode;
 import java.io.ByteArrayOutputStream;
@@ -90,10 +91,41 @@ public class DimPackageAndPrefsTest {
         assertFalse(DimPreferences.DEFAULT_SHOW_CALIBRATOR);
         assertFalse(DimPreferences.DEFAULT_SHOW_QUICK_BALL);
 
+        assertEquals(0.50f, DimPreferences.MIN_FONT_SCALE, 0.001f);
+        assertEquals(2.00f, DimPreferences.MAX_FONT_SCALE, 0.001f);
+        assertEquals(0.00f, DimPreferences.MIN_NIGHT_DIM, 0.001f);
+        assertEquals(1.00f, DimPreferences.MAX_NIGHT_DIM, 0.001f);
+        assertEquals(0.00f, DimPreferences.MIN_PILL_ALPHA, 0.001f);
+        assertEquals(1.00f, DimPreferences.MAX_PILL_ALPHA, 0.001f);
+
         assertEquals(200, DimPreferences.clamp(999, -200, 200));
         assertEquals(-200, DimPreferences.clamp(-999, -200, 200));
-        assertEquals(0.75f, DimPreferences.clampF(0.1f, 0.75f, 1.4f), 0.001f);
-        assertEquals(1.4f, DimPreferences.clampF(2.5f, 0.75f, 1.4f), 0.001f);
+        assertEquals(0.50f, DimPreferences.clampF(0.1f, DimPreferences.MIN_FONT_SCALE, DimPreferences.MAX_FONT_SCALE), 0.001f);
+        assertEquals(2.00f, DimPreferences.clampF(2.5f, DimPreferences.MIN_FONT_SCALE, DimPreferences.MAX_FONT_SCALE), 0.001f);
+        assertEquals(0.00f, DimPreferences.clampF(-0.1f, DimPreferences.MIN_NIGHT_DIM, DimPreferences.MAX_NIGHT_DIM), 0.001f);
+        assertEquals(1.00f, DimPreferences.clampF(1.2f, DimPreferences.MIN_NIGHT_DIM, DimPreferences.MAX_NIGHT_DIM), 0.001f);
+        assertEquals(0.00f, DimPreferences.clampF(-0.1f, DimPreferences.MIN_PILL_ALPHA, DimPreferences.MAX_PILL_ALPHA), 0.001f);
+        assertEquals(1.00f, DimPreferences.clampF(1.2f, DimPreferences.MIN_PILL_ALPHA, DimPreferences.MAX_PILL_ALPHA), 0.001f);
+
+        DimDataSnapshot low = DimDataSnapshot.builder().prefs(0, 0, 0.50f, 0.00f, 0.00f, false, false, 0L).build();
+        assertEquals(0.50f, low.fontScale, 0.001f);
+        assertEquals(0.00f, low.nightDimFactor, 0.001f);
+        assertEquals(0.00f, low.pillAlpha, 0.001f);
+
+        DimDataSnapshot high = DimDataSnapshot.builder().prefs(0, 0, 2.00f, 1.00f, 1.00f, false, false, 0L).build();
+        assertEquals(2.00f, high.fontScale, 0.001f);
+        assertEquals(1.00f, high.nightDimFactor, 0.001f);
+        assertEquals(1.00f, high.pillAlpha, 0.001f);
+
+        DimDataSnapshot clamped = DimDataSnapshot.builder().prefs(0, 0, 3.00f, -0.50f, -0.50f, false, false, 0L).build();
+        assertEquals(2.00f, clamped.fontScale, 0.001f);
+        assertEquals(0.00f, clamped.nightDimFactor, 0.001f);
+        assertEquals(0.00f, clamped.pillAlpha, 0.001f);
+
+        DimDataSnapshot fallbackZeroFont = DimDataSnapshot.builder().prefs(0, 0, 0.00f, 1.50f, 1.50f, false, false, 0L).build();
+        assertEquals(1.00f, fallbackZeroFont.fontScale, 0.001f);
+        assertEquals(1.00f, fallbackZeroFont.nightDimFactor, 0.001f);
+        assertEquals(1.00f, fallbackZeroFont.pillAlpha, 0.001f);
     }
 
     @Test

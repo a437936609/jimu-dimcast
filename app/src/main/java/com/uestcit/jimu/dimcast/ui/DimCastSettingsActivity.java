@@ -78,15 +78,13 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         final int min;
         final int max;
         final String unit;
-        final IntCallback callback;
 
-        SliderHandle(SeekBar seekBar, TextView valueView, int min, int max, String unit, IntCallback callback) {
+        SliderHandle(SeekBar seekBar, TextView valueView, int min, int max, String unit) {
             this.seekBar = seekBar;
             this.valueView = valueView;
             this.min = min;
             this.max = max;
             this.unit = unit;
-            this.callback = callback;
         }
 
         void setValueSilently(int value) {
@@ -100,8 +98,9 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private int statusRetryCount;
     private boolean suppressUiCallbacks;
-    private boolean refreshScheduled;
-    private int activeTabIndex;
+    private final java.util.concurrent.atomic.AtomicBoolean refreshScheduled = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile boolean activityActive;
+    private android.app.AlertDialog activeDialog;
     private DimMode lastHighlightedMode;
     private long lastRenderedCoverVer = -1L;
     private final java.util.Map<TextView, String> chipStateCache = new java.util.HashMap<>();
@@ -111,7 +110,8 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     private View tabTunePane;
     private TextView[] tabButtons = new TextView[3];
     private final Runnable throttledRefresh = () -> {
-        refreshScheduled = false;
+        refreshScheduled.set(false);
+        if (!activityActive) return;
         refreshStatusAndTelemetry();
     };
 
@@ -215,6 +215,7 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     @Override
     protected void onResume() {
         super.onResume();
+        activityActive = true;
         DimDataHub.get().addListener(this);
         DimCastService svc = DimCastService.getInstance();
         if (svc != null) {
@@ -230,9 +231,10 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
 
     @Override
     protected void onPause() {
+        activityActive = false;
         uiHandler.removeCallbacks(statusRefreshTask);
         uiHandler.removeCallbacks(throttledRefresh);
-        refreshScheduled = false;
+        refreshScheduled.set(false);
         DimDataHub.get().removeListener(this);
         DimCastService svc = DimCastService.getInstance();
         if (svc != null) {
@@ -242,10 +244,24 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     }
 
     @Override
+    protected void onDestroy() {
+        activityActive = false;
+        uiHandler.removeCallbacksAndMessages(null);
+        refreshScheduled.set(false);
+        DimDataHub.get().removeListener(this);
+        if (activeDialog != null) {
+            try { activeDialog.dismiss(); } catch (Throwable ignored) {}
+            activeDialog = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
     public void onDataChanged(boolean naviChanged) {
-        if (refreshScheduled) return;
-        refreshScheduled = true;
-        uiHandler.postDelayed(throttledRefresh, 200L);
+        if (!activityActive) return;
+        if (refreshScheduled.compareAndSet(false, true)) {
+            uiHandler.postDelayed(throttledRefresh, 200L);
+        }
     }
 
     private View buildRootView() {
@@ -416,7 +432,7 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         LinearLayout tuneTitleBox = new LinearLayout(this);
         tuneTitleBox.setOrientation(LinearLayout.VERTICAL);
         tuneTitleBox.addView(makeText("画面微调参数", 17, TEXT_PRI, true));
-        tuneTitleBox.addView(makeText("滑块改动实时同步至仪表副屏", 12, TEXT_SEC, false));
+        tuneTitleBox.addView(makeText("松开滑块或点击 ± 后同步至仪表副屏", 12, TEXT_SEC, false));
         tuneHead.addView(tuneTitleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button resetTuneBtn = makeOutlineButton("恢复默认参数", ACCENT, 0x1A38BDF8);
@@ -436,15 +452,24 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
             prefs.setOffsetY(v);
             notifyServiceApply();
         });
-        slFontScale = addSliderRow(sliderBox, "字号缩放", 75, 135, 5, "%", v -> {
+        slFontScale = addSliderRow(sliderBox, "字号缩放",
+                Math.round(DimPreferences.MIN_FONT_SCALE * 100f),
+                Math.round(DimPreferences.MAX_FONT_SCALE * 100f),
+                5, "%", v -> {
             prefs.setFontScale(v / 100f);
             notifyServiceApply();
         });
-        slPillAlpha = addSliderRow(sliderBox, "歌词胶囊底透明度", 40, 100, 5, "%", v -> {
+        slPillAlpha = addSliderRow(sliderBox, "歌词胶囊底透明度",
+                Math.round(DimPreferences.MIN_PILL_ALPHA * 100f),
+                Math.round(DimPreferences.MAX_PILL_ALPHA * 100f),
+                5, "%", v -> {
             prefs.setPillAlpha(v / 100f);
             notifyServiceApply();
         });
-        slNightDim = addSliderRow(sliderBox, "夜间压暗系数", 30, 100, 5, "%", v -> {
+        slNightDim = addSliderRow(sliderBox, "夜间亮度（100%=不压暗）",
+                Math.round(DimPreferences.MIN_NIGHT_DIM * 100f),
+                Math.round(DimPreferences.MAX_NIGHT_DIM * 100f),
+                5, "%", v -> {
             prefs.setNightDimFactor(v / 100f);
             notifyServiceApply();
         });
@@ -475,7 +500,6 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     }
 
     private void switchTab(int idx) {
-        activeTabIndex = idx;
         if (tabOverviewPane != null) tabOverviewPane.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
         if (tabDiagPane != null) tabDiagPane.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
         if (tabTunePane != null) tabTunePane.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
@@ -554,7 +578,7 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         tRow.setGravity(Gravity.CENTER_VERTICAL);
         tRow.addView(makeText("积木仪表投屏", 23, TEXT_PRI, true));
 
-        String verName = "1.5.6";
+        String verName = "1.5.7";
         try {
             String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (vn != null && !vn.isEmpty()) verName = vn;
@@ -711,7 +735,7 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
             if (svc != null) {
                 svc.setUserMode(mode);
             } else {
-                startService(new Intent(this, DimCastService.class)
+                startForegroundService(new Intent(this, DimCastService.class)
                         .setAction(DimCastService.ACTION_SET_MODE)
                         .putExtra("mode", mode.name()));
             }
@@ -811,7 +835,7 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         if (tileHvac != null) {
             if (!s.hvacPower.isEmpty()) {
                 String t = Float.isFinite(s.hvacTempDriver) ? (Math.round(s.hvacTempDriver * 10f) / 10f) + "℃" : "";
-                String f = s.hvacFan >= 0 ? " F" + s.hvacFan : "";
+                String f = s.hvacFan == 10 ? " AUTO" : (s.hvacFan >= 0 ? " F" + s.hvacFan : "");
                 tileHvac.setText(s.hvacPower + (t.isEmpty() ? "" : " " + t) + f);
             } else {
                 tileHvac.setText("--");
@@ -1073,9 +1097,12 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
     }
 
     private void confirmResetTuning() {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        if (activeDialog != null) {
+            try { activeDialog.dismiss(); } catch (Throwable ignored) {}
+        }
+        activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("恢复默认参数？")
-                .setMessage("将重置 X/Y 偏移为 0、字号缩放 100%、胶囊透明度 90%、夜间压暗 58%，并关闭校准线；保留当前模式与主题。")
+                .setMessage("将重置 X/Y 偏移为 0、字号缩放 100%、胶囊透明度 90%、夜间亮度 58%，并关闭校准线；保留当前模式与主题。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("恢复", (d, w) -> {
                     prefs.resetTuning();
@@ -1084,11 +1111,17 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
                     refreshStatusAndTelemetry();
                     toast("已恢复默认微调参数");
                 })
+                .setOnDismissListener(d -> {
+                    if (activeDialog == d) activeDialog = null;
+                })
                 .show();
     }
 
     private void confirmResetAll() {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        if (activeDialog != null) {
+            try { activeDialog.dismiss(); } catch (Throwable ignored) {}
+        }
+        activeDialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("恢复全部初始设置？")
                 .setMessage("将恢复显示模式为「地图+歌词」、主题为「极简歌词与时钟」、未投屏画面为「原车界面」，重置所有微调滑块；不会删除已导入的 .dimtheme/.xtz 文件。")
                 .setNegativeButton("取消", null)
@@ -1098,6 +1131,9 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
                     notifyServiceApply();
                     refreshStatusAndTelemetry();
                     toast("已恢复初始设置");
+                })
+                .setOnDismissListener(d -> {
+                    if (activeDialog == d) activeDialog = null;
                 })
                 .show();
     }
@@ -1164,19 +1200,20 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         sb.setMax(max - min);
         Button plusBtn = makeStepButton("+");
 
-        SliderHandle handle = new SliderHandle(sb, valTv, min, max, unit, cb);
+        SliderHandle handle = new SliderHandle(sb, valTv, min, max, unit);
 
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int v = min + progress;
                 valTv.setText(v + unit);
-                if (fromUser && !suppressUiCallbacks) {
-                    cb.onChanged(v);
-                }
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                if (!suppressUiCallbacks) {
+                    cb.onChanged(min + seekBar.getProgress());
+                }
+            }
         });
 
         minusBtn.setOnClickListener(v -> {
@@ -1296,7 +1333,12 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
 
     private void notifyServiceApply() {
         try {
-            startService(new Intent(this, DimCastService.class).setAction(DimCastService.ACTION_APPLY_PREFS));
+            Intent intent = new Intent(this, DimCastService.class).setAction(DimCastService.ACTION_APPLY_PREFS);
+            if (DimCastService.getInstance() != null) {
+                startService(intent);
+            } else {
+                startForegroundService(intent);
+            }
         } catch (Throwable ignored) {
         }
     }

@@ -79,6 +79,20 @@ public final class TightBoundsCalculator {
                 if (layer.crossViewAdjust.h != null) lh = layer.crossViewAdjust.h;
             }
             if ("group".equals(layer.type)) {
+                boolean paintsBox = (!layer.background.isEmpty() || (!layer.borderColor.isEmpty() && layer.borderWidth > 0f))
+                        && lw > 0 && lh > 0;
+                if (paintsBox) {
+                    int pad = Math.max(0, padPx) + (int) Math.ceil(layer.borderWidth);
+                    int l = lx + snap.offsetX - pad;
+                    int t = ly + snap.offsetY - pad;
+                    int r = lx + lw + snap.offsetX + pad;
+                    int b = ly + lh + snap.offsetY + pad;
+                    if (l < acc[0]) acc[0] = l;
+                    if (t < acc[1]) acc[1] = t;
+                    if (r > acc[2]) acc[2] = r;
+                    if (b > acc[3]) acc[3] = b;
+                    acc[4] = 1;
+                }
                 accumulate(layer.children, snap, lx, ly, padPx, acc);
                 continue;
             }

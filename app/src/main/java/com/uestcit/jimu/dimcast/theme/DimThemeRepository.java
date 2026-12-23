@@ -161,29 +161,35 @@ public final class DimThemeRepository {
         File tmp = new File(dir, safeName + ".tmp");
         long total = 0L;
         long maxPkg = 64L * 1024L * 1024L;
-        try (FileOutputStream fos = new FileOutputStream(tmp)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = is.read(buf)) >= 0) {
-                total += n;
-                if (total > maxPkg) {
-                    throw new IOException("Theme package exceeds 64MB limit");
+        boolean committed = false;
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) >= 0) {
+                    total += n;
+                    if (total > maxPkg) {
+                        throw new IOException("Theme package exceeds 64MB limit");
+                    }
+                    fos.write(buf, 0, n);
                 }
-                fos.write(buf, 0, n);
             }
-        }
-        if (!DimThemePackageReader.zipContainsDimTheme(tmp)) {
-            tmp.delete();
-            throw new IOException("Package missing dim-theme.json (root or dim/dim-theme.json)");
-        }
-        // Validate JSON strictly before replacing any existing file
-        DimThemePackageReader.loadFromFile(tmp);
-        if (target.exists()) {
-            target.delete();
-        }
-        if (!tmp.renameTo(target)) {
-            tmp.delete();
-            throw new IOException("Failed to finalize imported package");
+            if (!DimThemePackageReader.zipContainsDimTheme(tmp)) {
+                throw new IOException("Package missing dim-theme.json (root or dim/dim-theme.json)");
+            }
+            // Validate JSON strictly before replacing any existing file
+            DimThemePackageReader.loadFromFile(tmp);
+            if (target.exists()) {
+                target.delete();
+            }
+            if (!tmp.renameTo(target)) {
+                throw new IOException("Failed to finalize imported package");
+            }
+            committed = true;
+        } finally {
+            if (!committed && tmp.exists()) {
+                tmp.delete();
+            }
         }
         reloadCatalog();
         return target;

@@ -671,7 +671,7 @@ public final class DimThemeModel {
         if ("电量保持".equals(m)) return "SAVE";
         if ("节能混动".equals(m)) return "ECO-HEV";
         if ("标准".equals(m)) return "NORMAL";
-        if ("智能四驱".equals(m)) return "eAWD";
+        if ("智能四驱".equals(m)) return "EAWD";
         if ("极致节能".equals(m)) return "ECO+";
         if ("赛道".equals(m)) return "SPORT+";
         if ("自定义".equals(m)) return "CUSTOM";
@@ -693,7 +693,7 @@ public final class DimThemeModel {
     public static LayerSpec findMapLayer(List<LayerSpec> layers) {
         if (layers == null) return null;
         for (LayerSpec l : layers) {
-            if (l == null) continue;
+            if (l == null || l.hidden) continue;
             if ("map".equals(l.type)) return l;
             LayerSpec child = findMapLayer(l.children);
             if (child != null) return child;

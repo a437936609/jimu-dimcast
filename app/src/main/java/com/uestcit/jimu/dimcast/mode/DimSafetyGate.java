@@ -23,15 +23,18 @@ public final class DimSafetyGate {
         if (!"P".equalsIgnoreCase(snap.gear)) {
             return false;
         }
-        if (snap.nowElapsedMs > 0L) {
-            if (snap.speedTimestampElapsedMs <= 0L
-                    || (snap.nowElapsedMs - snap.speedTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
-                return false;
-            }
-            if (snap.gearTimestampElapsedMs <= 0L
-                    || (snap.nowElapsedMs - snap.gearTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
-                return false;
-            }
+        if (snap.nowElapsedMs <= 0L) {
+            return false;
+        }
+        if (snap.speedTimestampElapsedMs <= 0L
+                || snap.speedTimestampElapsedMs > snap.nowElapsedMs
+                || (snap.nowElapsedMs - snap.speedTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
+            return false;
+        }
+        if (snap.gearTimestampElapsedMs <= 0L
+                || snap.gearTimestampElapsedMs > snap.nowElapsedMs
+                || (snap.nowElapsedMs - snap.gearTimestampElapsedMs) > MAX_SIGNAL_STALE_MS) {
+            return false;
         }
         return true;
     }

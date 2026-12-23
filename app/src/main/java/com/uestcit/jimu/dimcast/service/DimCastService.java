@@ -97,6 +97,7 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     private String loadedThemeId = "";
     private boolean mainHasLyric = true;
     private String lastBroadcastSignature = "";
+    private volatile boolean destroyed;
 
     @Override
     public void onCreate() {
@@ -137,10 +138,12 @@ public class DimCastService extends Service implements DimDataHub.Listener {
             if (ACTION_AUTO_START.equals(action) || ACTION_START.equals(action)) {
                 if (prefs.getUserMode() == DimMode.OFF) {
                     presentationOwner.forceOffNow();
+                    if (vehicleObserver != null) vehicleObserver.stop();
                     LogUtils.i(TAG, action + " reinforced forceOff and stopping self");
-                    stopSelf();
+                    stopSelf(startId);
                     return START_NOT_STICKY;
                 } else {
+                    if (vehicleObserver != null) vehicleObserver.start();
                     applyEffectiveState();
                     if (presentationOwner != null) {
                         presentationOwner.reassertSwitch();
@@ -155,8 +158,8 @@ public class DimCastService extends Service implements DimDataHub.Listener {
                 String id = intent.getStringExtra("themeId");
                 android.net.Uri uri = extractThemeUri(intent);
                 if (uri != null) {
-                    importThemeAsync(uri, intent.getStringExtra(EXTRA_THEME_FILE_NAME), () -> {
-                        if (id != null && !id.isEmpty()) setActiveTheme(id);
+                    importThemeAsync(uri, intent.getStringExtra(EXTRA_THEME_FILE_NAME), ok -> {
+                        if (ok && id != null && !id.isEmpty()) setActiveTheme(id);
                     });
                 } else if (id != null && !id.isEmpty()) {
                     setActiveTheme(id);
@@ -184,7 +187,10 @@ public class DimCastService extends Service implements DimDataHub.Listener {
                 String id = intent.getStringExtra("themeId");
                 android.net.Uri uri = extractThemeUri(intent);
                 if (uri != null) {
-                    importThemeAsync(uri, intent.getStringExtra(EXTRA_THEME_FILE_NAME), () -> syncFromThemeManager(id));
+                    importThemeAsync(uri, intent.getStringExtra(EXTRA_THEME_FILE_NAME), ok -> {
+                        if (ok) syncFromThemeManager(id);
+                        else broadcastStateChanged(modeController.resolveVisualState());
+                    });
                 } else {
                     syncFromThemeManager(id);
                 }
@@ -210,7 +216,9 @@ public class DimCastService extends Service implements DimDataHub.Listener {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         sInstance = null;
+        main.removeCallbacksAndMessages(null);
         DimDataHub.get().removeListener(this);
         unregisterDynamicReceivers();
         if (quickBall != null) quickBall.hide();
@@ -228,12 +236,14 @@ public class DimCastService extends Service implements DimDataHub.Listener {
 
     @Override
     public void onDataChanged(boolean naviChanged) {
+        if (destroyed) return;
         if (naviChanged) {
             main.post(() -> {
+                if (destroyed || modeController == null) return;
                 modeController.setAmapPresenting(DimDataHub.get().isAmapPresenting());
                 applyEffectiveState();
             });
-        } else {
+        } else if (overlayHost != null) {
             overlayHost.requestRender();
         }
     }
@@ -259,24 +269,44 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         return (uri != null && "content".equalsIgnoreCase(uri.getScheme())) ? uri : null;
     }
 
-    private void importThemeAsync(android.net.Uri uri, String rawFileName, Runnable onDoneMain) {
+    private interface ImportCallback {
+        void onDone(boolean ok);
+    }
+
+    private void importThemeAsync(android.net.Uri uri, String rawFileName, ImportCallback onDoneMain) {
         final String fileName = (rawFileName == null || rawFileName.trim().isEmpty())
                 ? uri.getLastPathSegment() : rawFileName;
-        importExec.execute(() -> {
-            try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
-                if (is == null) {
-                    LogUtils.w(TAG, "URI import failed: openInputStream returned null for " + uri);
-                } else {
-                    java.io.File imported = themeRepo.importThemeStream(is, fileName);
-                    LogUtils.i(TAG, "Imported theme via content URI into private dir: " + imported.getName());
+        if (importExec.isShutdown() || destroyed) return;
+        try {
+            importExec.execute(() -> {
+                boolean ok = false;
+                try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
+                    if (is == null) {
+                        LogUtils.w(TAG, "URI import failed: openInputStream returned null for " + uri);
+                    } else {
+                        java.io.File imported = themeRepo.importThemeStream(is, fileName);
+                        LogUtils.i(TAG, "Imported theme via content URI into private dir: " + imported.getName());
+                        ok = true;
+                    }
+                } catch (Throwable t) {
+                    LogUtils.w(TAG, "URI import failed for " + uri + ": " + t.getMessage());
                 }
-            } catch (Throwable t) {
-                LogUtils.w(TAG, "URI import failed for " + uri + ": " + t.getMessage());
-            }
-            if (onDoneMain != null) {
-                main.post(onDoneMain);
-            }
-        });
+                if (!ok) {
+                    Intent err = new Intent("com.uestcit.jimu.dimcast.ACTION_IMPORT_RESULT");
+                    err.setPackage("com.ecarx.thememanager");
+                    err.putExtra("ok", false);
+                    err.putExtra("fileName", fileName == null ? "" : fileName);
+                    try { sendBroadcast(err, DimNaviStateReceiver.PERMISSION_NAVI); } catch (Throwable ignored) {}
+                }
+                final boolean result = ok;
+                if (onDoneMain != null && !destroyed) {
+                    main.post(() -> {
+                        if (!destroyed) onDoneMain.onDone(result);
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     private void handleDeleteTheme(String themeKeyOrId, String fileName) {

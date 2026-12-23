@@ -26,6 +26,8 @@ public final class DimThemePackageReader {
     public static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024;
     public static final int MAX_FONT_BYTES = 4 * 1024 * 1024;
     public static final long MAX_VIDEO_BYTES = 24L * 1024L * 1024L;
+    public static final int MAX_ZIP_ENTRIES = 512;
+    public static final long MAX_TOTAL_ASSET_BYTES = 48L * 1024L * 1024L;
 
     public static final class LoadedPackage {
         public final DimThemeModel model;
@@ -81,7 +83,12 @@ public final class DimThemePackageReader {
 
             Map<String, byte[]> assets = new HashMap<>();
             Enumeration<? extends ZipEntry> entries = zf.entries();
+            int seenEntries = 0;
+            long totalAssetBytes = 0L;
             while (entries.hasMoreElements()) {
+                if (++seenEntries > MAX_ZIP_ENTRIES) {
+                    throw new IOException("Theme ZIP exceeds max entry count (" + MAX_ZIP_ENTRIES + ")");
+                }
                 ZipEntry e = entries.nextElement();
                 if (e.isDirectory()) continue;
                 String name = e.getName().replace('\\', '/');
@@ -90,10 +97,16 @@ public final class DimThemePackageReader {
                 String rel = name.substring(prefix.length());
                 if (rel.equals("dim-theme.json")) continue;
                 if (!rel.startsWith("assets/") && !rel.equals("preview.png")) continue;
-                int cap = rel.endsWith(".ttf") || rel.endsWith(".otf") ? MAX_FONT_BYTES : MAX_IMAGE_BYTES;
+                String lowerRel = rel.toLowerCase(java.util.Locale.ROOT);
+                int cap = lowerRel.endsWith(".ttf") || lowerRel.endsWith(".otf") ? MAX_FONT_BYTES : MAX_IMAGE_BYTES;
                 if (e.getSize() > cap) continue;
                 if (isSupportedAssetExt(rel)) {
-                    assets.put(rel, readEntryBytes(zf, e, cap));
+                    byte[] data = readEntryBytes(zf, e, cap);
+                    if (totalAssetBytes + data.length > MAX_TOTAL_ASSET_BYTES) {
+                        throw new IOException("Theme ZIP assets exceed total cap (" + MAX_TOTAL_ASSET_BYTES + ")");
+                    }
+                    totalAssetBytes += data.length;
+                    assets.put(rel, data);
                 }
             }
             return new LoadedPackage(model, zipFile.getAbsolutePath(), kind, assets);
@@ -117,26 +130,48 @@ public final class DimThemePackageReader {
         }
         DimThemeModel model = DimThemeParser.parse(json);
         Map<String, byte[]> assets = new HashMap<>();
+        long[] totalAssetBytes = new long[]{0L};
+        int[] seenFiles = new int[]{0};
         File assetsDir = new File(base, "assets");
         if (assetsDir.isDirectory()) {
-            collectDirAssets(assetsDir, "assets", assets);
+            collectDirAssets(assetsDir, "assets", assets, totalAssetBytes, seenFiles);
+        }
+        File previewFile = new File(base, "preview.png");
+        if (previewFile.isFile() && previewFile.length() <= MAX_IMAGE_BYTES) {
+            try (InputStream is = new FileInputStream(previewFile)) {
+                byte[] previewBytes = readAll(is, MAX_IMAGE_BYTES);
+                if (totalAssetBytes[0] + previewBytes.length <= MAX_TOTAL_ASSET_BYTES) {
+                    totalAssetBytes[0] += previewBytes.length;
+                    assets.put("preview.png", previewBytes);
+                }
+            }
         }
         return new LoadedPackage(model, dir.getAbsolutePath(), "dir", assets);
     }
 
-    private static void collectDirAssets(File dir, String relPrefix, Map<String, byte[]> out) throws IOException {
+    private static void collectDirAssets(
+            File dir, String relPrefix, Map<String, byte[]> out, long[] totalAssetBytes, int[] seenFiles) throws IOException {
         File[] children = dir.listFiles();
         if (children == null) return;
         for (File f : children) {
             if (f.isDirectory()) {
-                collectDirAssets(f, relPrefix + "/" + f.getName(), out);
+                collectDirAssets(f, relPrefix + "/" + f.getName(), out, totalAssetBytes, seenFiles);
             } else {
+                if (++seenFiles[0] > MAX_ZIP_ENTRIES) {
+                    throw new IOException("Theme directory exceeds max asset count (" + MAX_ZIP_ENTRIES + ")");
+                }
                 String rel = relPrefix + "/" + f.getName();
                 if (!isSupportedAssetExt(rel)) continue;
-                int cap = rel.endsWith(".ttf") || rel.endsWith(".otf") ? MAX_FONT_BYTES : MAX_IMAGE_BYTES;
+                String lowerRel = rel.toLowerCase(java.util.Locale.ROOT);
+                int cap = lowerRel.endsWith(".ttf") || lowerRel.endsWith(".otf") ? MAX_FONT_BYTES : MAX_IMAGE_BYTES;
                 if (f.length() > cap) continue;
                 try (InputStream is = new FileInputStream(f)) {
-                    out.put(rel, readAll(is, cap));
+                    byte[] data = readAll(is, cap);
+                    if (totalAssetBytes[0] + data.length > MAX_TOTAL_ASSET_BYTES) {
+                        throw new IOException("Theme directory assets exceed total cap (" + MAX_TOTAL_ASSET_BYTES + ")");
+                    }
+                    totalAssetBytes[0] += data.length;
+                    out.put(rel, data);
                 }
             }
         }

@@ -2,6 +2,7 @@
 """Offline validator for Lynkco 820A dim-theme/v1 packages (.dimtheme, .xtz with dim/, or folder)."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -18,8 +19,9 @@ ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".mp4"}
 VALID_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 VALID_TYPES = {
     "image", "svg_path", "shape", "text", "clock",
-    "cover_art", "lyric", "progress", "vehicle_gauge", "spectrum", "navi_arrow", "group",
+    "cover_art", "lyric", "progress", "vehicle_gauge", "spectrum", "navi_arrow", "map", "group",
 }
+HEX_COLOR_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
 
 def load_geometry_zones():
@@ -39,51 +41,130 @@ def rects_overlap(ax, ay, aw, ah, bx, by, bw, bh):
     return aw > 0 and ah > 0 and bw > 0 and bh > 0 and ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
 
 
+def normalize_rel_path(path_str):
+    if not path_str:
+        return ""
+    p = str(path_str).replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p
+
+
 def check_safe_rel(path_str):
     if not path_str:
         return True
-    p = path_str.replace("\\", "/")
+    p = normalize_rel_path(path_str)
     if p.startswith("/") or ":" in p or ".." in p:
         return False
     return True
 
 
-def check_layers(layers, mode_name, zones, errors, warnings, prefix_assets, depth=0):
+def safe_int(val, default=0):
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        f = float(val)
+        if not math.isfinite(f):
+            return default
+        return int(f)
+    except (TypeError, ValueError):
+        return default
+
+
+def is_finite_num(val):
+    if val is None or isinstance(val, bool):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except (TypeError, ValueError):
+        return False
+
+
+def check_viewport(vp, errors, warnings):
+    if vp is None:
+        return
+    if not isinstance(vp, dict):
+        errors.append("mapOverlayMode.viewport must be an object")
+        return
+    for k in ("x", "y", "w", "h"):
+        v = vp.get(k)
+        if not is_finite_num(v):
+            errors.append(f"mapOverlayMode.viewport.{k} must be a finite number (got {v!r})")
+    if all(is_finite_num(vp.get(k)) for k in ("x", "y", "w", "h")):
+        vx, vy, vw, vh = float(vp["x"]), float(vp["y"]), float(vp["w"]), float(vp["h"])
+        if vw <= 0 or vh <= 0:
+            errors.append(f"mapOverlayMode.viewport size must be > 0 (got {vw}x{vh})")
+        elif vx < 0 or vy < 0 or vx + vw > 1920 or vy + vh > 720:
+            warnings.append(f"mapOverlayMode.viewport ({vx:g},{vy:g},{vw:g}x{vh:g}) exceeds 1920x720")
+    br = vp.get("borderRadius")
+    if br is not None:
+        if not is_finite_num(br) or float(br) < 0:
+            warnings.append(f"mapOverlayMode.viewport.borderRadius invalid: {br!r}")
+    ds = vp.get("dimScrim")
+    if ds is not None:
+        if not is_finite_num(ds) or float(ds) < 0 or float(ds) > 1:
+            warnings.append(f"mapOverlayMode.viewport.dimScrim out of [0,1]: {ds!r}")
+
+
+def check_layers(
+    layers, mode_name, zones, errors, warnings, prefix_assets,
+    depth=0, origin_x=0, origin_y=0, total_counter=None
+):
+    if total_counter is None:
+        total_counter = [0, False]
     if depth > 4:
         errors.append(f"{mode_name}: group nesting exceeds max depth 4")
         return
     if not isinstance(layers, list):
         errors.append(f"{mode_name}.layers must be a list")
         return
-    if len(layers) > 128:
-        warnings.append(f"{mode_name}.layers count {len(layers)} exceeds engine cap 128")
     for idx, layer in enumerate(layers):
         if not isinstance(layer, dict):
             errors.append(f"{mode_name}.layers[{idx}] is not an object")
             continue
+        total_counter[0] += 1
+        if total_counter[0] > 128 and not total_counter[1]:
+            total_counter[1] = True
+            warnings.append(f"{mode_name}: recursive layer count exceeds engine cap 128")
         lid = layer.get("id", f"layer_{idx}")
         ltype = layer.get("type", "")
         if ltype not in VALID_TYPES:
             errors.append(f"{mode_name}/{lid}: unknown layer type '{ltype}'")
+        for ck in ("color", "highlightColor", "background", "borderColor", "strokeColor", "dimColor", "warnColor"):
+            cv = str(layer.get(ck, "") or "").strip()
+            if cv and not cv.startswith("$") and not HEX_COLOR_RE.match(cv):
+                warnings.append(f"{mode_name}/{lid}: {ck} '{cv}' is not #RGB/#RRGGBB/#AARRGGBB (ignored on device)")
         src = layer.get("src", "")
         if src:
+            norm_src = normalize_rel_path(src)
             if not check_safe_rel(src):
                 errors.append(f"{mode_name}/{lid}: unsafe asset path '{src}'")
-            elif src not in prefix_assets:
+            elif norm_src not in prefix_assets:
                 errors.append(f"{mode_name}/{lid}: missing referenced asset '{src}'")
-        if depth == 0 and ltype != "svg_path":
-            lx = int(layer.get("x", 0))
-            ly = int(layer.get("y", 0))
-            lw = int(layer.get("w", 0))
-            lh = int(layer.get("h", 0))
-            if lx < 0 or ly < 0 or lx + lw > 1920 or ly + lh > 720:
+        lx = origin_x + safe_int(layer.get("x"), 0)
+        ly = origin_y + safe_int(layer.get("y"), 0)
+        lw = safe_int(layer.get("w"), 0)
+        lh = safe_int(layer.get("h"), 0)
+        if ltype != "svg_path":
+            if lw > 0 and lh > 0 and (lx < 0 or ly < 0 or lx + lw > 1920 or ly + lh > 720):
                 warnings.append(f"{mode_name}/{lid}: bbox ({lx},{ly},{lw}x{lh}) exceeds 1920x720")
-            for zid, zname, zx, zy, zw, zh in zones:
-                # Ignore zone H soft overlap notice if clear > 4px
-                if rects_overlap(lx, ly, lw, lh, zx, zy, zw, zh):
-                    warnings.append(f"{mode_name}/{lid}: overlaps OEM zone {zid}({zname}) [{zx},{zy},{zw}x{zh}]")
+            if ltype != "group" and not layer.get("hidden", False):
+                for zid, zname, zx, zy, zw, zh in zones:
+                    if rects_overlap(lx, ly, lw, lh, zx, zy, zw, zh):
+                        warnings.append(f"{mode_name}/{lid}: overlaps OEM zone {zid}({zname}) [{zx},{zy},{zw}x{zh}]")
         if ltype == "group":
-            check_layers(layer.get("children", []), f"{mode_name}/{lid}", zones, errors, warnings, prefix_assets, depth + 1)
+            check_layers(
+                layer.get("children", []),
+                f"{mode_name}/{lid}",
+                zones,
+                errors,
+                warnings,
+                prefix_assets,
+                depth + 1,
+                lx,
+                ly,
+                total_counter,
+            )
 
 
 def validate_path(pkg_path, zones):
@@ -110,8 +191,11 @@ def validate_path(pkg_path, zones):
             for dp, _, fns in os.walk(assets_dir):
                 for fn in fns:
                     full = os.path.join(dp, fn)
-                    rel = os.path.relpath(full, base).replace("\\", "/")
+                    rel = normalize_rel_path(os.path.relpath(full, base))
                     prefix_assets[rel] = os.path.getsize(full)
+        preview_file = os.path.join(base, "preview.png")
+        if os.path.isfile(preview_file):
+            prefix_assets["preview.png"] = os.path.getsize(preview_file)
     else:
         with zipfile.ZipFile(pkg_path, "r") as zf:
             names = [i.filename.replace("\\", "/") for i in zf.infolist() if not i.is_dir()]
@@ -139,7 +223,7 @@ def validate_path(pkg_path, zones):
                 n = zi.filename.replace("\\", "/")
                 if prefix and not n.startswith(prefix):
                     continue
-                rel = n[len(prefix):]
+                rel = normalize_rel_path(n[len(prefix):])
                 if rel == "dim-theme.json":
                     continue
                 if rel.startswith("assets/") or rel == "preview.png":
@@ -168,15 +252,20 @@ def validate_path(pkg_path, zones):
             errors.append(f"Asset {rel} exceeds cap ({size} > {cap} bytes)")
 
     bg = (model.get("themeMode") or {}).get("background") or {}
+    for ck in ("color", "topColor", "bottomColor", "accentGlow", "scrimColor"):
+        cv = str(bg.get(ck, "") or "").strip()
+        if cv and not cv.startswith("$") and not HEX_COLOR_RE.match(cv):
+            warnings.append(f"background.{ck} '{cv}' is not #RGB/#RRGGBB/#AARRGGBB (ignored on device)")
     for key in ("daySrc", "nightSrc", "parkVideoSrc"):
         val = bg.get(key, "")
         if not val:
             continue
+        norm_val = normalize_rel_path(val)
         if not check_safe_rel(val):
             errors.append(f"background.{key}: unsafe path '{val}'")
-        elif val not in prefix_assets:
+        elif norm_val not in prefix_assets:
             errors.append(f"background.{key}: missing asset '{val}'")
-        elif key == "parkVideoSrc" and not val.lower().endswith(".mp4"):
+        elif key == "parkVideoSrc" and not norm_val.lower().endswith(".mp4"):
             errors.append(f"background.parkVideoSrc must end with .mp4: '{val}'")
 
     fonts = model.get("fonts")
@@ -184,17 +273,19 @@ def validate_path(pkg_path, zones):
         for fk, fpath in fonts.items():
             if not fpath:
                 continue
+            norm_fp = normalize_rel_path(fpath)
             if not check_safe_rel(fpath):
                 errors.append(f"fonts.{fk}: unsafe path '{fpath}'")
-            elif fpath not in prefix_assets:
+            elif norm_fp not in prefix_assets:
                 errors.append(f"fonts.{fk}: missing asset '{fpath}'")
-            elif os.path.splitext(fpath)[1].lower() not in {".ttf", ".otf"}:
+            elif os.path.splitext(norm_fp)[1].lower() not in {".ttf", ".otf"}:
                 errors.append(f"fonts.{fk}: expected .ttf/.otf asset: '{fpath}'")
 
     dmt = model.get("driveModeTokens")
     if dmt is not None and not isinstance(dmt, dict):
         errors.append("driveModeTokens must be an object keyed by drive mode")
 
+    check_viewport((model.get("mapOverlayMode") or {}).get("viewport"), errors, warnings)
     check_layers((model.get("themeMode") or {}).get("layers", []), "themeMode", zones, errors, warnings, prefix_assets)
     check_layers((model.get("mapOverlayMode") or {}).get("layers", []), "mapOverlayMode", zones, errors, warnings, prefix_assets)
     return errors, warnings

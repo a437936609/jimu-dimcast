@@ -26,18 +26,18 @@ import {
   isAmbientAnimationAllowed,
   isParkVideoAllowed,
   validateDimTheme,
-} from "./dim-schema.js?v=td202612";
+} from "./dim-schema.js?v=td202612r4";
 import {
   DIM_WIDGET_BLOCKS,
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
-} from "./dim-presets.js?v=td202612";
+} from "./dim-presets.js?v=td202612r4";
 import {
   renderDimPreviewPngBytes,
   renderDimToCanvas,
-} from "./dim-preview-renderer.js?v=td202612";
-import { buildXtzBlob } from "./xtz-export.js?v=td202612";
+} from "./dim-preview-renderer.js?v=td202612r4";
+import { buildXtzBlob } from "./xtz-export.js?v=td202612r4";
 
 function escAttr(val) {
   return String(val ?? "")
@@ -253,6 +253,7 @@ export function initDimEditor(opts = {}) {
   let selectedPath = [0]; // supports nested groups up to depth 4
   let embedInXtz = false;
   let widgetSeq = 1;
+  let exporting = false;
   let lastBgTarget = "day";
   let lastRenderToken = 0;
 
@@ -738,7 +739,7 @@ export function initDimEditor(opts = {}) {
         </div>
       </div>
       <div class="dim-ed-section">
-        <div class="dim-ed-section-head"><span>新增基础图层（12 类）</span></div>
+        <div class="dim-ed-section-head"><span>新增基础图层（13 类）</span></div>
         <div class="dim-ed-field">
           <select id="dimAddBasicType">
             ${DIM_LAYER_TYPES.map((t) => `<option value="${t.type}">${escAttr(t.label)}（${t.type}）</option>`).join("")}
@@ -790,8 +791,10 @@ export function initDimEditor(opts = {}) {
     });
     pane.querySelector("#dimLayerVis")?.addEventListener("click", () => {
       if (!info.layer) return;
+      pushUndo();
       info.layer.hidden = !info.layer.hidden;
       renderAll();
+      notifyDirty();
     });
     pane.querySelector("#dimLayerDel")?.addEventListener("click", () => {
       if (info.index < 0) return;
@@ -868,14 +871,14 @@ export function initDimEditor(opts = {}) {
         </div>
       </div>
       <div class="dim-ed-sim-adv">
-        <div class="dim-ed-field"><label>夜间压暗 ${Math.round(sim.nightDimFactor * 100)}%</label>
-          <input type="range" id="simNightDim" min="30" max="100" value="${Math.round(sim.nightDimFactor * 100)}"/>
+        <div class="dim-ed-field"><label title="100%=夜间不压暗，0%=最大压暗">${Math.round(sim.nightDimFactor * 100) >= 100 ? "夜间亮度 100%（不压暗）" : `夜间亮度 ${Math.round(sim.nightDimFactor * 100)}%（100%不压暗）`}</label>
+          <input type="range" id="simNightDim" min="0" max="100" value="${Math.round(sim.nightDimFactor * 100)}" title="100%=夜间不压暗，0%=最大压暗"/>
         </div>
         <div class="dim-ed-field"><label>胶囊透明度 ${Math.round(sim.pillAlpha * 100)}%</label>
-          <input type="range" id="simPillAlpha" min="35" max="100" value="${Math.round(sim.pillAlpha * 100)}"/>
+          <input type="range" id="simPillAlpha" min="0" max="100" value="${Math.round(sim.pillAlpha * 100)}"/>
         </div>
         <div class="dim-ed-field"><label>字号缩放 ${Math.round(sim.fontScale * 100)}%</label>
-          <input type="range" id="simFontScale" min="75" max="140" step="5" value="${Math.round(sim.fontScale * 100)}"/>
+          <input type="range" id="simFontScale" min="50" max="200" step="5" value="${Math.round(sim.fontScale * 100)}"/>
         </div>
         <div class="dim-ed-field"><label>导航/路口/高德投屏</label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -910,13 +913,13 @@ export function initDimEditor(opts = {}) {
           <div class="dim-ed-field"><label>AutoHold</label><select id="simAutoHold"><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
           <div class="dim-ed-field"><label>ESC</label><select id="simEsc"><option value="正常" ${sim.escMode==="正常"?"selected":""}>正常</option><option value="运动" ${sim.escMode==="运动"?"selected":""}>运动</option><option value="关闭" ${sim.escMode==="关闭"?"selected":""}>关闭</option></select></div>
           <div class="dim-ed-field"><label>WPC</label><select id="simWpc"><option value="-1" ${sim.wpcState===-1?"selected":""}>未探测</option><option value="0" ${sim.wpcState===0?"selected":""}>待机</option><option value="1" ${sim.wpcState===1?"selected":""}>充电中</option><option value="2" ${sim.wpcState===2?"selected":""}>充满</option><option value="3" ${sim.wpcState===3?"selected":""}>异物警</option></select></div>
-          <div class="dim-ed-field"><label>TSR限速</label><input type="number" id="simSpeedLim" min="0" max="150" value="${sim.speedLimit||0}"/></div>
-          <div class="dim-ed-field"><label>左前胎压</label><input type="number" id="simTireFL" min="0" max="400" value="${sim.tireFL??242}"/></div>
+          <div class="dim-ed-field"><label>TSR限速</label><input type="number" id="simSpeedLim" min="0" max="150" value="${escAttr(sim.speedLimit??0)}"/></div>
+          <div class="dim-ed-field"><label>左前胎压</label><input type="number" id="simTireFL" min="0" max="400" value="${escAttr(sim.tireFL??242)}"/></div>
           <div class="dim-ed-field"><label>胎压警</label><select id="simTireWarn"><option value="0" ${sim.tireWarnLevel===0?"selected":""}>正常</option><option value="1" ${sim.tireWarnLevel===1?"selected":""}>轻</option><option value="2" ${sim.tireWarnLevel===2?"selected":""}>重</option><option value="3" ${sim.tireWarnLevel===3?"selected":""}>故障</option></select></div>
-          <div class="dim-ed-field"><label>主热档</label><input type="number" id="simSeatHD" min="0" max="4" value="${sim.seatHeatDriver||0}"/></div>
-          <div class="dim-ed-field"><label>主风档</label><input type="number" id="simSeatVD" min="0" max="4" value="${sim.seatVentDriver||0}"/></div>
-          <div class="dim-ed-field"><label>AQI内</label><input type="number" id="simAqiIn" min="0" max="500" value="${sim.aqiIndoor||16}"/></div>
-          <div class="dim-ed-field"><label>空调温</label><input type="number" id="simHvacT" min="16" max="32" step="0.5" value="${sim.hvacTempDriver||22}"/></div>
+          <div class="dim-ed-field"><label>主热档</label><input type="number" id="simSeatHD" min="0" max="4" value="${escAttr(sim.seatHeatDriver??0)}"/></div>
+          <div class="dim-ed-field"><label>主风档</label><input type="number" id="simSeatVD" min="0" max="4" value="${escAttr(sim.seatVentDriver??0)}"/></div>
+          <div class="dim-ed-field"><label>AQI内</label><input type="number" id="simAqiIn" min="0" max="500" value="${escAttr(sim.aqiIndoor??16)}"/></div>
+          <div class="dim-ed-field"><label>空调温</label><input type="number" id="simHvacT" min="16" max="32" step="0.5" value="${escAttr(sim.hvacTempDriver??22)}"/></div>
           <div class="dim-ed-field"><label>手动档</label><select id="simManualGear">${["", "1", "2", "3", "4", "5", "6", "7", "8"].map((g) => `<option value="${g}" ${sim.gear===g?"selected":""}>${g ? "M"+g : "自动"}</option>`).join("")}</select></div>
         </div>
       </details>
@@ -953,7 +956,8 @@ export function initDimEditor(opts = {}) {
     el.querySelector("#simNightDim")?.addEventListener("input", (e) => {
       sim.nightDimFactor = Number(e.target.value) / 100;
       const lbl = e.target.closest(".dim-ed-field")?.querySelector("label");
-      if (lbl) lbl.textContent = `夜间压暗 ${Math.round(sim.nightDimFactor * 100)}%`;
+      const pct = Math.round(sim.nightDimFactor * 100);
+      if (lbl) lbl.textContent = pct >= 100 ? "夜间亮度 100%（不压暗）" : `夜间亮度 ${pct}%（100%不压暗）`;
       void renderCanvas();
     });
     el.querySelector("#simPillAlpha")?.addEventListener("input", (e) => {
@@ -990,13 +994,22 @@ export function initDimEditor(opts = {}) {
     bindSimBool("simCharge", "chargeConnected");
     bindSimBool("simWarn", "warnCoolantHigh");
     bindSimBool("simHdc", "hdc");
-    bindSimBool("simSteerHeat", "steeringHeat");
+    el.querySelector("#simSteerHeat")?.addEventListener("change", (e) => {
+      sim.steeringHeat = e.target.checked;
+      sim.steeringHeatLevel = e.target.checked ? Math.max(1, Number(sim.steeringHeatLevel || 0)) : 0;
+      renderCanvas();
+    });
     bindSimBool("simSpeeding", "speeding");
     el.querySelector("#simAutoHold")?.addEventListener("change", (e) => { sim.autoHold = Number(e.target.value); renderCanvas(); });
     el.querySelector("#simEsc")?.addEventListener("change", (e) => { sim.escMode = e.target.value; renderCanvas(); });
     el.querySelector("#simWpc")?.addEventListener("change", (e) => { sim.wpcState = Number(e.target.value); renderCanvas(); });
     el.querySelector("#simTireWarn")?.addEventListener("change", (e) => { sim.tireWarnLevel = Number(e.target.value); renderCanvas(); });
-    el.querySelector("#simManualGear")?.addEventListener("change", (e) => { if (e.target.value) { sim.gear = e.target.value; renderCanvas(); } });
+    el.querySelector("#simManualGear")?.addEventListener("change", (e) => {
+      sim.gear = e.target.value ? e.target.value : (sim.speedKmh > 0.5 ? "D" : "P");
+      const mainGearSel = el.querySelector("#simGear");
+      if (mainGearSel) mainGearSel.value = sim.gear;
+      renderCanvas();
+    });
     bindSimNum("simSpeedLim", "speedLimit");
     bindSimNum("simTireFL", "tireFL");
     bindSimNum("simSeatHD", "seatHeatDriver");
@@ -1221,16 +1234,16 @@ export function initDimEditor(opts = {}) {
             <div class="dim-ed-section-head"><span>高德投屏开窗视口 (Viewport)</span><span class="dim-ed-tag">透光调节</span></div>
             <p class="dim-ed-hint">车机高德在底屏全屏渲染，仪表主题在上层镂空开窗透出地图。未投屏时自动回落全屏主题底图。</p>
             <div class="dim-ed-grid-2">
-              <div class="dim-ed-field"><label>开窗 X</label><input type="number" id="dvp_x" value="${vp.x ?? 0}" min="0" max="1920"/></div>
-              <div class="dim-ed-field"><label>开窗 Y</label><input type="number" id="dvp_y" value="${vp.y ?? 0}" min="0" max="720"/></div>
-              <div class="dim-ed-field"><label>开窗宽度 W</label><input type="number" id="dvp_w" value="${vp.w ?? 1920}" min="100" max="1920"/></div>
-              <div class="dim-ed-field"><label>开窗高度 H</label><input type="number" id="dvp_h" value="${vp.h ?? 720}" min="100" max="720"/></div>
+              <div class="dim-ed-field"><label>开窗 X</label><input type="number" id="dvp_x" value="${escAttr(vp.x ?? 0)}" min="0" max="1920"/></div>
+              <div class="dim-ed-field"><label>开窗 Y</label><input type="number" id="dvp_y" value="${escAttr(vp.y ?? 0)}" min="0" max="720"/></div>
+              <div class="dim-ed-field"><label>开窗宽度 W</label><input type="number" id="dvp_w" value="${escAttr(vp.w ?? 1920)}" min="100" max="1920"/></div>
+              <div class="dim-ed-field"><label>开窗高度 H</label><input type="number" id="dvp_h" value="${escAttr(vp.h ?? 720)}" min="100" max="720"/></div>
             </div>
-            <div class="dim-ed-field"><label>开窗圆角 (${vp.borderRadius ?? 0} px)</label>
-              <input type="range" id="dvp_r" min="0" max="60" value="${vp.borderRadius ?? 0}"/>
+            <div class="dim-ed-field"><label>开窗圆角 (${escAttr(vp.borderRadius ?? 0)} px)</label>
+              <input type="range" id="dvp_r" min="0" max="60" value="${escAttr(vp.borderRadius ?? 0)}"/>
             </div>
-            <div class="dim-ed-field"><label>地图遮罩暗度 (${Math.round((vp.dimScrim ?? 0) * 100)}%)</label>
-              <input type="range" id="dvp_s" min="0" max="90" value="${Math.round((vp.dimScrim ?? 0) * 100)}"/>
+            <div class="dim-ed-field"><label>地图遮罩暗度 (${Math.round((Number(vp.dimScrim) || 0) * 100)}%)</label>
+              <input type="range" id="dvp_s" min="0" max="90" value="${Math.round((Number(vp.dimScrim) || 0) * 100)}"/>
             </div>
             <div class="dim-ed-grid-2">
               <button type="button" class="ghost dim-ed-btn-sm" id="dvpResetFull">恢复全屏开窗</button>
@@ -1238,28 +1251,55 @@ export function initDimEditor(opts = {}) {
             </div>
           </div>
         `;
+        const parseVpNum = (sel, fallback) => {
+          const raw = pane.querySelector(sel)?.value;
+          if (raw === "" || raw === undefined) return fallback;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : fallback;
+        };
+        let vpUndoPushed = false;
         const syncVp = () => {
+          if (!vpUndoPushed) {
+            pushUndo();
+            vpUndoPushed = true;
+          }
+          const cur = model.mapOverlayMode.viewport || {};
+          const r = Math.max(0, parseVpNum("#dvp_r", 0));
+          const sPct = Math.max(0, Math.min(90, parseVpNum("#dvp_s", 0)));
           model.mapOverlayMode.viewport = {
-            x: Number(pane.querySelector("#dvp_x")?.value || 0),
-            y: Number(pane.querySelector("#dvp_y")?.value || 0),
-            w: Number(pane.querySelector("#dvp_w")?.value || 1920),
-            h: Number(pane.querySelector("#dvp_h")?.value || 720),
-            borderRadius: Number(pane.querySelector("#dvp_r")?.value || 0),
-            dimScrim: Number(pane.querySelector("#dvp_s")?.value || 0) / 100,
+            x: parseVpNum("#dvp_x", cur.x ?? 0),
+            y: parseVpNum("#dvp_y", cur.y ?? 0),
+            w: Math.max(1, parseVpNum("#dvp_w", cur.w ?? 1920)),
+            h: Math.max(1, parseVpNum("#dvp_h", cur.h ?? 720)),
+            borderRadius: r,
+            dimScrim: sPct / 100,
           };
+          const rLbl = pane.querySelector("#dvp_r")?.closest(".dim-ed-field")?.querySelector("label");
+          if (rLbl) rLbl.textContent = `开窗圆角 (${Math.round(r)} px)`;
+          const sLbl = pane.querySelector("#dvp_s")?.closest(".dim-ed-field")?.querySelector("label");
+          if (sLbl) sLbl.textContent = `地图遮罩暗度 (${Math.round(sPct)}%)`;
           renderCanvas();
           notifyDirty();
         };
-        ["dvp_x", "dvp_y", "dvp_w", "dvp_h"].forEach((id) => pane.querySelector(`#${id}`)?.addEventListener("input", syncVp));
+        const resetVpUndo = () => { vpUndoPushed = false; };
+        ["dvp_x", "dvp_y", "dvp_w", "dvp_h"].forEach((id) => {
+          const el = pane.querySelector(`#${id}`);
+          el?.addEventListener("input", syncVp);
+          el?.addEventListener("change", resetVpUndo);
+        });
         pane.querySelector("#dvp_r")?.addEventListener("input", syncVp);
+        pane.querySelector("#dvp_r")?.addEventListener("change", resetVpUndo);
         pane.querySelector("#dvp_s")?.addEventListener("input", syncVp);
+        pane.querySelector("#dvp_s")?.addEventListener("change", resetVpUndo);
         pane.querySelector("#dvpResetFull")?.addEventListener("click", () => {
+          pushUndo();
           model.mapOverlayMode.viewport = { x: 0, y: 0, w: 1920, h: 720, borderRadius: 0, dimScrim: 0 };
           renderRightProps();
           renderCanvas();
           notifyDirty();
         });
         pane.querySelector("#dvpPresetCenter")?.addEventListener("click", () => {
+          pushUndo();
           model.mapOverlayMode.viewport = { x: 360, y: 0, w: 1200, h: 720, borderRadius: 24, dimScrim: 0.1 };
           renderRightProps();
           renderCanvas();
@@ -1300,16 +1340,16 @@ export function initDimEditor(opts = {}) {
             ? `<div class="dim-ed-field"><label>SVG 路径 (pathData)</label><textarea id="dpPathData" rows="3">${escAttr(target.pathData || "")}</textarea></div>
                <div class="dim-ed-field"><label>描边色 (strokeColor)</label>${buildArgbRowHtml("dpStrokeCol", target.strokeColor || "$accent")}</div>
                <div class="dim-ed-grid-2">
-                 <div class="dim-ed-field"><label>描边宽</label><input id="dpStrokeW" type="number" step="0.5" value="${target.strokeWidth ?? 2}"/></div>
-                 <div class="dim-ed-field"><label>不透明度</label><input id="dpAlpha" type="number" min="0" max="1" step="0.05" value="${target.alpha ?? 1}"/></div>
+                 <div class="dim-ed-field"><label>描边宽</label><input id="dpStrokeW" type="number" step="0.5" value="${escAttr(target.strokeWidth ?? 2)}"/></div>
+                 <div class="dim-ed-field"><label>不透明度</label><input id="dpAlpha" type="number" min="0" max="1" step="0.05" value="${escAttr(target.alpha ?? 1)}"/></div>
                </div>`
             : `<div class="dim-ed-grid-2">
-                 <div class="dim-ed-field"><label>${isChild ? "相对 X" : "X"}</label><input id="dpX" type="number" value="${target.x ?? 0}"/></div>
-                 <div class="dim-ed-field"><label>${isChild ? "相对 Y" : "Y"}</label><input id="dpY" type="number" value="${target.y ?? 0}"/></div>
-                 <div class="dim-ed-field"><label>宽 W</label><input id="dpW" type="number" value="${target.w ?? 200}"/></div>
-                 <div class="dim-ed-field"><label>高 H</label><input id="dpH" type="number" value="${target.h ?? 50}"/></div>
-                 <div class="dim-ed-field"><label>圆角 radius</label><input id="dpRad" type="number" value="${target.radius ?? 0}"/></div>
-                 <div class="dim-ed-field"><label>不透明度</label><input id="dpAlpha" type="number" min="0" max="1" step="0.05" value="${target.alpha ?? 1}"/></div>
+                 <div class="dim-ed-field"><label>${isChild ? "相对 X" : "X"}</label><input id="dpX" type="number" value="${escAttr(target.x ?? 0)}"/></div>
+                 <div class="dim-ed-field"><label>${isChild ? "相对 Y" : "Y"}</label><input id="dpY" type="number" value="${escAttr(target.y ?? 0)}"/></div>
+                 <div class="dim-ed-field"><label>宽 W</label><input id="dpW" type="number" value="${escAttr(target.w ?? 200)}"/></div>
+                 <div class="dim-ed-field"><label>高 H</label><input id="dpH" type="number" value="${escAttr(target.h ?? 50)}"/></div>
+                 <div class="dim-ed-field"><label>圆角 radius</label><input id="dpRad" type="number" value="${escAttr(target.radius ?? 0)}"/></div>
+                 <div class="dim-ed-field"><label>不透明度</label><input id="dpAlpha" type="number" min="0" max="1" step="0.05" value="${escAttr(target.alpha ?? 1)}"/></div>
                </div>`
         }
       </div>
@@ -1338,7 +1378,7 @@ export function initDimEditor(opts = {}) {
         isClock || target.type === "text" || isLyric || isGaugeOrProg
           ? `<div class="dim-ed-section">
                <div class="dim-ed-grid-2">
-                 <div class="dim-ed-field"><label>字号 size</label><input id="dpSize" type="number" value="${target.size ?? 24}"/></div>
+                 <div class="dim-ed-field"><label>字号 size</label><input id="dpSize" type="number" value="${escAttr(target.size ?? 24)}"/></div>
                  <div class="dim-ed-field"><label>对齐</label>
                    <select id="dpAlign">
                      <option value="left" ${target.align === "left" ? "selected" : ""}>左对齐</option>
@@ -1402,13 +1442,13 @@ export function initDimEditor(opts = {}) {
                         </select>
                       </div>
                       <div class="dim-ed-grid-2">
-                        <div class="dim-ed-field"><label>最小值 min</label><input id="dpMin" type="number" value="${target.min ?? 0}"/></div>
-                        <div class="dim-ed-field"><label>最大值 max</label><input id="dpMax" type="number" value="${target.max ?? 100}"/></div>
-                        <div class="dim-ed-field"><label>弧宽 stroke</label><input id="dpStrokeW" type="number" value="${target.strokeWidth ?? 12}"/></div>
+                        <div class="dim-ed-field"><label>最小值 min</label><input id="dpMin" type="number" value="${escAttr(target.min ?? 0)}"/></div>
+                        <div class="dim-ed-field"><label>最大值 max</label><input id="dpMax" type="number" value="${escAttr(target.max ?? 100)}"/></div>
+                        <div class="dim-ed-field"><label>弧宽 stroke</label><input id="dpStrokeW" type="number" value="${escAttr(target.strokeWidth ?? 12)}"/></div>
                         <div class="dim-ed-field"><label>单位 format</label><input id="dpFmtUnit" value="${escAttr(target.format || "")}"/></div>
                       </div>
                       <div class="dim-ed-grid-2">
-                        <div class="dim-ed-field"><label>告警阈值</label><input id="dpWarnTh" type="number" placeholder="留空不触发" value="${target.warnThreshold ?? ""}"/></div>
+                        <div class="dim-ed-field"><label>告警阈值</label><input id="dpWarnTh" type="number" placeholder="留空不触发" value="${escAttr(target.warnThreshold ?? "")}"/></div>
                         <div class="dim-ed-field"><label>触发方向</label>
                           <select id="dpWarnDir">
                             <option value="above" ${target.warnDirection !== "below" ? "selected" : ""}>≥ 高于告警</option>
@@ -1438,7 +1478,7 @@ export function initDimEditor(opts = {}) {
                <div class="dim-ed-field"><label>背景色 (background)</label>${buildArgbRowHtml("dpBg", target.background || "")}</div>
                <div class="dim-ed-field"><label>边框色 (borderColor)</label>${buildArgbRowHtml("dpBorderCol", target.borderColor || "")}</div>
                <div class="dim-ed-grid-2">
-                 <div class="dim-ed-field"><label>边框宽 borderWidth</label><input id="dpBorderW" type="number" step="0.5" value="${target.borderWidth ?? 0}"/></div>
+                 <div class="dim-ed-field"><label>边框宽 borderWidth</label><input id="dpBorderW" type="number" step="0.5" value="${escAttr(target.borderWidth ?? 0)}"/></div>
                  <div class="dim-ed-field"><label>告警色 warnColor</label><input id="dpWarnCol" list="dimTokenSuggestions" value="${escAttr(target.warnColor || "")}" placeholder="$warn"/></div>
                </div>
              </div>`
@@ -1466,11 +1506,11 @@ export function initDimEditor(opts = {}) {
           ? `<div class="dim-ed-section">
                <div class="dim-ed-section-head"><span>路口放大图避让 (adjustWhen.crossView)</span></div>
                <div class="dim-ed-grid-3">
-                 <div class="dim-ed-field"><label>X</label><input id="dcv_x" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.x ?? ""}"/></div>
-                 <div class="dim-ed-field"><label>Y</label><input id="dcv_y" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.y ?? ""}"/></div>
-                 <div class="dim-ed-field"><label>宽 W</label><input id="dcv_w" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.w ?? ""}"/></div>
-                 <div class="dim-ed-field"><label>高 H</label><input id="dcv_h" type="number" placeholder="保持" value="${target.adjustWhen?.crossView?.h ?? ""}"/></div>
-                 <div class="dim-ed-field"><label>透明度</label><input id="dcv_alpha" type="number" step="0.05" min="0" max="1" placeholder="保持" value="${target.adjustWhen?.crossView?.alpha ?? ""}"/></div>
+                 <div class="dim-ed-field"><label>X</label><input id="dcv_x" type="number" placeholder="保持" value="${escAttr(target.adjustWhen?.crossView?.x ?? "")}"/></div>
+                 <div class="dim-ed-field"><label>Y</label><input id="dcv_y" type="number" placeholder="保持" value="${escAttr(target.adjustWhen?.crossView?.y ?? "")}"/></div>
+                 <div class="dim-ed-field"><label>宽 W</label><input id="dcv_w" type="number" placeholder="保持" value="${escAttr(target.adjustWhen?.crossView?.w ?? "")}"/></div>
+                 <div class="dim-ed-field"><label>高 H</label><input id="dcv_h" type="number" placeholder="保持" value="${escAttr(target.adjustWhen?.crossView?.h ?? "")}"/></div>
+                 <div class="dim-ed-field"><label>透明度</label><input id="dcv_alpha" type="number" step="0.05" min="0" max="1" placeholder="保持" value="${escAttr(target.adjustWhen?.crossView?.alpha ?? "")}"/></div>
                </div>
              </div>`
           : ""
@@ -1484,7 +1524,11 @@ export function initDimEditor(opts = {}) {
     bindVal("dpId", (v) => { target.id = v; renderLeftLayers(); });
     bindVal("dpPathData", (v) => { target.pathData = v; });
     bindVal("dpStrokeW", (v) => { target.strokeWidth = Math.max(0, parseFloat(v) || 0); });
-    bindVal("dpAlpha", (v) => { target.alpha = v === "" ? 1 : Math.max(0, Math.min(1, parseFloat(v))); });
+    bindVal("dpAlpha", (v) => {
+      if (v === "") { target.alpha = 1; return; }
+      const n = parseFloat(v);
+      if (Number.isFinite(n)) target.alpha = Math.max(0, Math.min(1, n));
+    });
     bindVal("dpX", (v) => { target.x = parseInt(v, 10) || 0; });
     bindVal("dpY", (v) => { target.y = parseInt(v, 10) || 0; });
     bindVal("dpW", (v) => { target.w = parseInt(v, 10) || 0; });
@@ -1585,7 +1629,7 @@ export function initDimEditor(opts = {}) {
         ${TOKEN_PALETTE_KEYS.map((k) => `<div class="dim-ed-field"><label>${escAttr(k.label)} ($${k.key})</label>${buildArgbRowHtml(`dtok_${k.key}`, tok[k.key] || "")}</div>`).join("")}
       </div>
       <div class="dim-ed-section">
-        <div class="dim-ed-section-head"><span>驾驶模式联动色 (driveModeTokens)</span><span class="dim-ed-tag">dimcast 1.5.6+</span></div>
+        <div class="dim-ed-section-head"><span>驾驶模式联动色 (driveModeTokens)</span><span class="dim-ed-tag">dimcast 1.5.8+</span></div>
         <p class="dim-ed-hint">呼应原厂 IDimMenuInteraction：切任意驾驶模式时自动替换 $accent 强调色。</p>
         ${["ECO", "COMFORT", "SPORT", "SNOW", "OFFROAD"].map((m) => `<div class="dim-ed-field"><label>${m} 模式 $accent</label>${buildArgbRowHtml(`ddm_${m}`, dmTok[m]?.accent || "")}</div>`).join("")}
         <details style="margin-top:6px;">
@@ -1659,6 +1703,7 @@ export function initDimEditor(opts = {}) {
       b.addEventListener("click", () => {
         const rel = b.getAttribute("data-del-asset");
         if (!rel) return;
+        pushUndo();
         assets.delete(rel);
         const url = assetUrls.get(rel);
         if (url) { try { URL.revokeObjectURL(url); } catch {} assetUrls.delete(rel); }
@@ -1781,99 +1826,119 @@ export function initDimEditor(opts = {}) {
   }
 
   async function exportDimThemeZip() {
-    const val = validateDimTheme(model, assets, geometry);
-    if (!val.ok) {
-      setStatus(`导出已阻止：${val.errors[0]}`, "err");
-      await openThreeViewModal();
-      return;
+    if (exporting) return;
+    exporting = true;
+    if (ui.btnExportDim) ui.btnExportDim.disabled = true;
+    if (ui.btnExportXtz) ui.btnExportXtz.disabled = true;
+    try {
+      const val = validateDimTheme(model, assets, geometry);
+      if (!val.ok) {
+        setStatus(`导出已阻止：${val.errors[0]}`, "err");
+        await openThreeViewModal();
+        return;
+      }
+      const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
+      if (!rawCode) {
+        setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
+        return;
+      }
+      const files = buildDimFilesMap();
+      const prev = await renderDimPreviewPngBytes({
+        model,
+        assetUrls,
+        geometry,
+        mode: "theme",
+        snap: buildSimSnapshot({ ...sim, nightMode: false }),
+        outW: 960,
+        outH: 360,
+      });
+      if (prev && prev.length > 0) files.set("preview.png", prev);
+      const z = new JSZip();
+      for (const [rel, bytes] of files.entries()) z.file(rel, bytes);
+      const blob = await z.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      a.href = url;
+      a.download = `${model.id}.dimtheme`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus(`已导出 ${model.id}.dimtheme（${Math.round(blob.size / 1024)} KB，含高清 preview.png）`);
+    } finally {
+      exporting = false;
+      if (ui.btnExportDim) ui.btnExportDim.disabled = false;
+      if (ui.btnExportXtz) ui.btnExportXtz.disabled = false;
     }
-    const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
-    if (!rawCode) {
-      setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
-      return;
-    }
-    const files = buildDimFilesMap();
-    const prev = await renderDimPreviewPngBytes({
-      model,
-      assetUrls,
-      geometry,
-      mode: "theme",
-      snap: buildSimSnapshot({ ...sim, nightMode: false }),
-      outW: 960,
-      outH: 360,
-    });
-    if (prev && prev.length > 0) files.set("preview.png", prev);
-    const z = new JSZip();
-    for (const [rel, bytes] of files.entries()) z.file(rel, bytes);
-    const blob = await z.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
-    const a = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    a.href = url;
-    a.download = `${model.id}.dimtheme`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setStatus(`已导出 ${model.id}.dimtheme（${Math.round(blob.size / 1024)} KB，含高清 preview.png）`);
   }
 
   async function exportDimThemeXtz() {
-    const val = validateDimTheme(model, assets, geometry);
-    if (!val.ok) {
-      setStatus(`导出已阻止：${val.errors[0]}`, "err");
-      await openThreeViewModal();
-      return;
+    if (exporting) return;
+    exporting = true;
+    if (ui.btnExportDim) ui.btnExportDim.disabled = true;
+    if (ui.btnExportXtz) ui.btnExportXtz.disabled = true;
+    try {
+      const val = validateDimTheme(model, assets, geometry);
+      if (!val.ok) {
+        setStatus(`导出已阻止：${val.errors[0]}`, "err");
+        await openThreeViewModal();
+        return;
+      }
+      const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
+      if (!rawCode) {
+        setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
+        return;
+      }
+      const dimFiles = await buildDimFilesWithPreview();
+      const prevDay = dimFiles.get("preview.png") || await renderDimPreviewPngBytes({
+        model,
+        assetUrls,
+        geometry,
+        mode: "theme",
+        snap: buildSimSnapshot({ ...sim, nightMode: false }),
+        outW: 960,
+        outH: 360,
+      });
+      const prevNight = await renderDimPreviewPngBytes({
+        model,
+        assetUrls,
+        geometry,
+        mode: "theme",
+        snap: buildSimSnapshot({ ...sim, nightMode: true }),
+        outW: 960,
+        outH: 360,
+      });
+      const previewBytesList = [prevDay, prevNight].filter(Boolean);
+
+      const infoJson = {
+        themeType: "dim_standalone",
+        dimThemeId: model.id,
+        dimThemeName: model.name,
+        version: model.version || "1.0.0",
+        author: model.author || "",
+        buildTime: new Date().toISOString(),
+        capabilities: model.capabilities || {},
+      };
+
+      const blob = await buildXtzBlob({
+        title: model.name || "独立仪表主题",
+        author: model.author || "",
+        introduce: `领克 820A 独立仪表主题（${model.id}）`,
+        previewBytesList,
+        dimFiles,
+        infoJson,
+      });
+
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      a.href = url;
+      a.download = `${model.id}_dim.xtz`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus(`已导出独立仪表 ${model.id}_dim.xtz（${Math.round(blob.size / 1024)} KB，车机直装）`);
+    } finally {
+      exporting = false;
+      if (ui.btnExportDim) ui.btnExportDim.disabled = false;
+      if (ui.btnExportXtz) ui.btnExportXtz.disabled = false;
     }
-    const rawCode = String(model.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 10);
-    if (!rawCode) {
-      setStatus("导出提示：独立包名须含至少 1 位字母或数字（model.id）", "err");
-      return;
-    }
-    const dimFiles = await buildDimFilesWithPreview();
-    const prevDay = await renderDimPreviewPngBytes({
-      model,
-      assetUrls,
-      geometry,
-      mode: "theme",
-      snap: buildSimSnapshot({ ...sim, nightMode: false }),
-      outW: 960,
-      outH: 360,
-    });
-    const prevNight = await renderDimPreviewPngBytes({
-      model,
-      assetUrls,
-      geometry,
-      mode: "theme",
-      snap: buildSimSnapshot({ ...sim, nightMode: true }),
-      outW: 960,
-      outH: 360,
-    });
-    const previewBytesList = [prevDay, prevNight].filter(Boolean);
-
-    const infoJson = {
-      themeType: "dim_standalone",
-      dimThemeId: model.id,
-      dimThemeName: model.name,
-      version: model.version || "1.0.0",
-      author: model.author || "",
-      buildTime: new Date().toISOString(),
-      capabilities: model.capabilities || {},
-    };
-
-    const blob = await buildXtzBlob({
-      title: model.name || "独立仪表主题",
-      author: model.author || "",
-      introduce: `领克 820A 独立仪表主题（${model.id}）`,
-      previewBytesList,
-      dimFiles,
-      infoJson,
-    });
-
-    const a = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    a.href = url;
-    a.download = `${model.id}_dim.xtz`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setStatus(`已导出独立仪表 ${model.id}_dim.xtz（${Math.round(blob.size / 1024)} KB，车机直装）`);
   }
 
   async function loadFromDimFiles(fileMap) {
@@ -2014,6 +2079,7 @@ export function initDimEditor(opts = {}) {
     const ext = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "jpg" : lower.endsWith(".webp") ? "webp" : "png";
     const safeId = String(info.layer.id || "img").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 28) || "img";
     const rel = `assets/img_${safeId}.${ext}`;
+    pushUndo();
     assets.set(rel, new Uint8Array(await f.arrayBuffer()));
     refreshAssetUrl(rel);
     info.layer.src = rel;

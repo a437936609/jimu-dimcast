@@ -15,17 +15,16 @@ public class DimSafetyAndTelemetryTest {
                                         float rpm, float fuel, float ev, float range,
                                         float tempAmb, float fl, float fr, float rl, float rr,
                                         int tireWarn, boolean doorOpen, String doorLabel) {
-        return new DimDataSnapshot(
-                "Track", "Artist", "Album", "com.uestcit.jimu.music",
-                true, true, 30_000L, 120_000L, 1f, 0L,
-                "", "Lyric", "", "", 0.5f,
-                false, false, false, true, "",
-                false, speed, gear, "", dmLabel,
-                rpm, fuel, ev, range, 12345f,
-                tempAmb, 22.5f, 88f, "拉起",
-                fl, fr, rl, rr, tireWarn,
-                doorOpen, doorLabel,
-                0, 0, 1f, 0.58f, 0.9f, false, 1_700_000_000_000L);
+        return DimDataSnapshot.builder()
+                .media("Track", "Artist", "Album", "com.uestcit.jimu.music", true, true, 30_000L, 120_000L, 1f, 0L)
+                .lyric("", "Lyric", "", "", 0.5f)
+                .naviBasic(false, false, false, true, false, "")
+                .vehicle(false, speed, gear, "", dmLabel)
+                .timestamps(10_000L, 9_500L, 9_500L)
+                .extended(rpm, fuel, ev, range, 12345f, tempAmb, 22.5f, 88f, "拉起",
+                        fl, fr, rl, rr, tireWarn, doorOpen, doorLabel)
+                .prefs(0, 0, 1f, 0.58f, 0.9f, false, false, 1_700_000_000_000L)
+                .build();
     }
 
     @Test
@@ -128,7 +127,7 @@ public class DimSafetyAndTelemetryTest {
         DimDataSnapshot missing = snap(0f, "", "",
                 Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN,
                 Float.NaN, Float.NaN, Float.NaN, Float.NaN, -1, false, "");
-        assertEquals("", DimTemplateBinder.bind("{{vehicle.tireFL}}", missing));
+        assertEquals("--", DimTemplateBinder.bind("{{vehicle.tireFL}}", missing));
         assertEquals(99f, DimTemplateBinder.bindFloat("vehicle.tireFL", missing, 99f), 0.01f);
         assertEquals("UNIT-02", DimTemplateBinder.bind("UNIT-02 // {{vehicle.driveModeLabel}}", missing));
         // Empty compound status strings must not leave dangling leading dots or orphaned units

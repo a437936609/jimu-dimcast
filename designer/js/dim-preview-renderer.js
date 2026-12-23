@@ -16,7 +16,7 @@ import {
   isWarnActive,
   matchesCondition,
   resolveThemeColor,
-} from "./dim-schema.js?v=td202612";
+} from "./dim-schema.js?v=td202612r4";
 
 export function argbToCss(hex, fallback = "transparent") {
   if (!hex || !String(hex).startsWith("#")) return fallback;
@@ -77,25 +77,160 @@ function loadImg(url) {
 }
 
 const loadedFontCache = new Map();
+const loadedFontFaces = new Map();
+const latestFontReq = new Map();
+
+function normRelPath(p) {
+  return String(p || "").replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+}
+
+function getAssetUrl(assetUrls, rel) {
+  if (!assetUrls || !rel) return "";
+  if (assetUrls.has(rel)) return assetUrls.get(rel);
+  const norm = normRelPath(rel);
+  if (assetUrls.has(norm)) return assetUrls.get(norm);
+  return "";
+}
 
 async function ensureCustomFontsLoaded(model, assetUrls) {
   if (typeof FontFace === "undefined" || !model?.fonts || !assetUrls) return;
+  const tasks = [];
   for (const [fontKey, relPath] of Object.entries(model.fonts)) {
-    if (!relPath || !assetUrls.has(relPath)) continue;
-    const url = assetUrls.get(relPath);
+    const url = getAssetUrl(assetUrls, relPath);
+    if (!url) continue;
     const family = `dimfont_${String(fontKey).replace(/[^A-Za-z0-9_-]/g, "_")}`;
     const cacheKey = `${family}|${url}`;
-    if (loadedFontCache.has(cacheKey)) continue;
-    loadedFontCache.set(cacheKey, "loading");
-    try {
-      const ff = new FontFace(family, `url("${url}")`);
-      await ff.load();
-      document.fonts.add(ff);
-      loadedFontCache.set(cacheKey, family);
-    } catch {
-      loadedFontCache.delete(cacheKey);
+    latestFontReq.set(family, cacheKey);
+    if (loadedFontCache.has(cacheKey)) {
+      tasks.push(loadedFontCache.get(cacheKey));
+      continue;
+    }
+    const loadPromise = (async () => {
+      try {
+        const ff = new FontFace(family, `url("${url}")`);
+        await ff.load();
+        if (loadedFontCache.get(cacheKey) !== loadPromise || latestFontReq.get(family) !== cacheKey) {
+          return null;
+        }
+        const prev = loadedFontFaces.get(family);
+        if (prev && prev.url !== url) {
+          try { document.fonts.delete(prev.face); } catch { /* ignore */ }
+          loadedFontCache.delete(`${family}|${prev.url}`);
+          loadedFontFaces.delete(family);
+        }
+        document.fonts.add(ff);
+        loadedFontFaces.set(family, { face: ff, url });
+        return family;
+      } catch {
+        if (loadedFontCache.get(cacheKey) === loadPromise) {
+          loadedFontCache.delete(cacheKey);
+        }
+        return null;
+      }
+    })();
+    loadedFontCache.set(cacheKey, loadPromise);
+    tasks.push(loadPromise);
+  }
+  await Promise.all(tasks);
+}
+
+function drawKaraokeLineCss(ctx, text, lx, padH, lw, centerY, size, align, baseColor, hiColor, progress, fontFamily) {
+  if (!text) return;
+  ctx.save();
+  const fontStr = `700 ${Math.max(8, size)}px ${fontFamily || '"DM Sans", "Noto Sans SC", sans-serif'}`;
+  ctx.font = fontStr;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const availW = Math.max(40, lw - padH * 2);
+  let ell = String(text);
+  if (ctx.measureText(ell).width > availW) {
+    while (ell.length > 1 && ctx.measureText(ell + "…").width > availW) {
+      ell = ell.slice(0, -1);
+    }
+    ell += "…";
+  }
+  const tw = ctx.measureText(ell).width;
+  let drawX = lx + padH;
+  if (align === "center") drawX = lx + (lw - tw) * 0.5;
+  else if (align === "right") drawX = lx + lw - padH - tw;
+  ctx.fillStyle = baseColor;
+  ctx.fillText(ell, drawX, centerY);
+  if (progress > 0.01) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(drawX, centerY - size, tw * Math.min(1, progress), size * 2);
+    ctx.clip();
+    ctx.fillStyle = hiColor;
+    ctx.fillText(ell, drawX, centerY);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function computeSvgPathListBounds(dList) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const include = (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  for (const d of dList) {
+    const tokens = String(d).match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
+    if (!tokens) continue;
+    let i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0;
+    const nextNum = () => (i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]) ? Number(tokens[i++]) : NaN);
+    while (i < tokens.length) {
+      if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+      const rel = cmd === cmd.toLowerCase();
+      const up = cmd.toUpperCase();
+      if (up === "Z") { cx = sx; cy = sy; continue; }
+      if (up === "M" || up === "L" || up === "T") {
+        let x = nextNum(), y = nextNum();
+        if (!Number.isFinite(x) || !Number.isFinite(y)) break;
+        if (rel) { x += cx; y += cy; }
+        cx = x; cy = y;
+        if (up === "M") { sx = cx; sy = cy; cmd = rel ? "l" : "L"; }
+        include(cx, cy);
+      } else if (up === "H") {
+        let x = nextNum();
+        if (!Number.isFinite(x)) break;
+        cx = rel ? cx + x : x;
+        include(cx, cy);
+      } else if (up === "V") {
+        let y = nextNum();
+        if (!Number.isFinite(y)) break;
+        cy = rel ? cy + y : y;
+        include(cx, cy);
+      } else if (up === "C") {
+        const x1 = nextNum(), y1 = nextNum(), x2 = nextNum(), y2 = nextNum(), x = nextNum(), y = nextNum();
+        if (!Number.isFinite(y)) break;
+        const bx1 = rel ? cx + x1 : x1, by1 = rel ? cy + y1 : y1;
+        const bx2 = rel ? cx + x2 : x2, by2 = rel ? cy + y2 : y2;
+        const ex = rel ? cx + x : x, ey = rel ? cy + y : y;
+        include(bx1, by1); include(bx2, by2); include(ex, ey);
+        cx = ex; cy = ey;
+      } else if (up === "S" || up === "Q") {
+        const x1 = nextNum(), y1 = nextNum(), x = nextNum(), y = nextNum();
+        if (!Number.isFinite(y)) break;
+        const bx1 = rel ? cx + x1 : x1, by1 = rel ? cy + y1 : y1;
+        const ex = rel ? cx + x : x, ey = rel ? cy + y : y;
+        include(bx1, by1); include(ex, ey);
+        cx = ex; cy = ey;
+      } else if (up === "A") {
+        nextNum(); nextNum(); nextNum(); nextNum(); nextNum();
+        const x = nextNum(), y = nextNum();
+        if (!Number.isFinite(y)) break;
+        cx = rel ? cx + x : x; cy = rel ? cy + y : y;
+        include(cx, cy);
+      } else {
+        i++;
+      }
     }
   }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY, cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5 };
 }
 
 export function resolveFontFamilyCss(model, fontKey) {
@@ -339,10 +474,12 @@ export async function renderDimToCanvas(canvas, {
   await ensureCustomFontsLoaded(model, assetUrls);
   const imgCache = new Map();
   const preload = async (rel) => {
-    if (!rel || !assetUrls?.has(rel)) return null;
-    if (imgCache.has(rel)) return imgCache.get(rel);
-    const img = await loadImg(assetUrls.get(rel));
-    imgCache.set(rel, img);
+    const url = getAssetUrl(assetUrls, rel);
+    if (!url) return null;
+    const key = normRelPath(rel);
+    if (imgCache.has(key)) return imgCache.get(key);
+    const img = await loadImg(url);
+    imgCache.set(key, img);
     return img;
   };
 
@@ -393,7 +530,7 @@ export async function renderDimToCanvas(canvas, {
   const layers = isOverlay ? model.mapOverlayMode?.layers || [] : model.themeMode?.layers || [];
   const ambientAllowed = isAmbientAnimationAllowed(snap);
 
-  const drawLayerList = async (list, px, py) => {
+  const drawLayerList = async (list, px, py, parentAlpha = 1) => {
     for (const l of list) {
       if (!l || l.hidden) continue;
       if (!matchesCondition(l.when, snap)) continue;
@@ -410,6 +547,7 @@ export async function renderDimToCanvas(canvas, {
         if (cv.h !== undefined) lh = Number(cv.h);
         if (cv.alpha !== undefined) lAlpha = Number(cv.alpha);
       }
+      const effAlpha = Math.max(0, Math.min(1, Number.isFinite(lAlpha) ? lAlpha : 1)) * parentAlpha;
       if (px === 0 && py === 0) {
         lx += Number(snap?.offsetX || 0);
         ly += Number(snap?.offsetY || 0);
@@ -419,7 +557,7 @@ export async function renderDimToCanvas(canvas, {
       }
 
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, lAlpha));
+      ctx.globalAlpha = effAlpha;
 
       // Background box & border
       if (lw > 0 && lh > 0) {
@@ -430,7 +568,8 @@ export async function renderDimToCanvas(canvas, {
           ctx.fill();
         }
         if (l.borderColor && Number(l.borderWidth || 0) > 0) {
-          const bcRaw = isWarnActive(l, NaN, snap) ? l.warnColor : l.borderColor;
+          const boundBorder = l.valueBind ? bindNumeric(l.valueBind, snap, NaN) : NaN;
+          const bcRaw = isWarnActive(l, boundBorder, snap) ? l.warnColor : l.borderColor;
           ctx.strokeStyle = argbToCss(resolveThemeColor(model, bcRaw, isNight, dm));
           ctx.lineWidth = Number(l.borderWidth);
           drawRoundRectPath(ctx, lx, ly, lw, lh, l.radius || 0);
@@ -443,19 +582,22 @@ export async function renderDimToCanvas(canvas, {
       const fontScale = Number(snap?.fontScale || 1);
 
       if (l.type === "group") {
-        await drawLayerList(l.children || [], lx, ly);
+        await drawLayerList(l.children || [], lx, ly, effAlpha);
       } else if (l.type === "svg_path" && l.pathData && typeof Path2D !== "undefined") {
         const sp = new Path2D(l.pathData);
-        if (l.strokeColor || Number(l.strokeWidth || 0) > 0) {
-          ctx.strokeStyle = argbToCss(resolveThemeColor(model, l.strokeColor || "$accent", isNight, dm), "#38BDF8");
-          ctx.lineWidth = Math.max(1, Number(l.strokeWidth || 2));
+        ctx.save();
+        if (lx || ly) ctx.translate(lx, ly);
+        if (l.strokeColor && Number(l.strokeWidth || 0) > 0) {
+          ctx.strokeStyle = argbToCss(resolveThemeColor(model, l.strokeColor, isNight, dm), "#FFFFFF");
+          ctx.lineWidth = Math.max(1, Number(l.strokeWidth));
           ctx.lineCap = "round";
           ctx.lineJoin = "round";
           ctx.stroke(sp);
-        } else {
-          ctx.fillStyle = argbToCss(colHex, "#FFFFFF");
+        } else if (l.color) {
+          ctx.fillStyle = argbToCss(resolveThemeColor(model, l.color, isNight, dm), "#FFFFFF");
           ctx.fill(sp);
         }
+        ctx.restore();
       } else if (l.type === "image") {
         const im = await preload(l.src);
         if (im) ctx.drawImage(im, lx, ly, lw, lh);
@@ -469,7 +611,8 @@ export async function renderDimToCanvas(canvas, {
         ctx.restore();
       } else if (l.type === "clock") {
         const txt = formatClockPattern(l.format || "HH:mm", now);
-        const rawC = isWarnActive(l, NaN, snap) ? l.warnColor : l.color || "$text";
+        const boundClk = l.valueBind ? bindNumeric(l.valueBind, snap, NaN) : NaN;
+        const rawC = isWarnActive(l, boundClk, snap) ? l.warnColor : l.color || "$text";
         drawAlignedText(ctx, txt, lx, ly, lw, lh, Number(l.size || 64) * fontScale, l.align, argbToCss(resolveThemeColor(model, rawC, isNight, dm), "#FFFFFF"), true, resolveFontFamilyCss(model, l.font));
       } else if (l.type === "text") {
         const txt = bindTemplate(l.bind || "", snap, now);
@@ -493,36 +636,33 @@ export async function renderDimToCanvas(canvas, {
           if (lines >= 2 && hasLyric) {
             const activeSz = Math.min(fs, lh * (lines >= 3 ? 0.36 : 0.48));
             const sideSz = Math.max(12, activeSz * 0.72);
-            const activeY = lines >= 3 ? ly + lh * 0.5 - activeSz * 0.5 : ly + lh * 0.08;
+            const activeCenterY = lines >= 3 ? ly + lh * 0.5 : ly + lh * 0.34;
+            const ff = resolveFontFamilyCss(model, l.font);
             if (lines >= 3 && snap.lyricPrev) {
-              drawAlignedText(ctx, snap.lyricPrev, lx + padH, activeY - activeSz * 0.95, lw - padH * 2, sideSz + 6, sideSz, l.align, dimCol, false, resolveFontFamilyCss(model, l.font));
+              drawAlignedText(ctx, snap.lyricPrev, lx + padH, activeCenterY - activeSz * 1.1 - sideSz * 0.65, lw - padH * 2, sideSz * 1.3, sideSz, l.align, dimCol, false, ff);
             }
-            drawAlignedText(ctx, txt, lx + padH, activeY, lw - padH * 2, activeSz + 8, activeSz, l.align, argbToCss(colHex), true, resolveFontFamilyCss(model, l.font));
+            drawKaraokeLineCss(ctx, txt, lx, padH, lw, activeCenterY, activeSz, l.align, argbToCss(colHex), argbToCss(hiHex), snap.lyricLineProgress || 0, ff);
             const sub = l.showTranslation && snap.lyricTrans ? snap.lyricTrans : snap.lyricNext;
             if (sub) {
-              drawAlignedText(ctx, sub, lx + padH, activeY + activeSz * 1.0, lw - padH * 2, sideSz + 8, sideSz, l.align, dimCol, false, resolveFontFamilyCss(model, l.font));
+              const subCenterY = lines >= 3 ? activeCenterY + activeSz * 1.05 : ly + lh * 0.74;
+              drawAlignedText(ctx, sub, lx + padH, subCenterY - sideSz * 0.65, lw - padH * 2, sideSz * 1.3, sideSz, l.align, dimCol, false, ff);
             }
           } else {
-            drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(colHex), true, resolveFontFamilyCss(model, l.font));
-            if (hasLyric && snap.lyricLineProgress > 0.01) {
-              ctx.save();
-              ctx.beginPath();
-              ctx.rect(lx + padH, ly, (lw - padH * 2) * Math.min(1, snap.lyricLineProgress), lh);
-              ctx.clip();
-              drawAlignedText(ctx, txt, lx + padH, ly, lw - padH * 2, lh, fs, l.align, argbToCss(hiHex), true, resolveFontFamilyCss(model, l.font));
-              ctx.restore();
-            }
+            const ff = resolveFontFamilyCss(model, l.font);
+            drawKaraokeLineCss(ctx, txt, lx, padH, lw, ly + lh * 0.5, fs, l.align, argbToCss(colHex), argbToCss(hiHex), hasLyric ? (snap.lyricLineProgress || 0) : 0, ff);
           }
         }
       } else if (l.type === "progress") {
-        const val = bindNumeric(l.valueBind, snap, 0);
+        const rawVal = bindNumeric(l.valueBind, snap, NaN);
+        const numForRatio = Number.isFinite(rawVal) ? rawVal : 0;
         const min = Number(l.min ?? 0);
         const max = Number(l.max ?? 100);
-        const ratio = Math.max(0, Math.min(1, (val - min) / Math.max(1, max - min)));
+        const span = max > min ? max - min : 100;
+        const ratio = Math.max(0, Math.min(1, (numForRatio - min) / span));
         ctx.fillStyle = argbToCss(colHex, "rgba(255,255,255,0.2)");
         drawRoundRectPath(ctx, lx, ly, lw, lh, l.radius || 0);
         ctx.fill();
-        const fillHex = resolveThemeColor(model, isWarnActive(l, val, snap) ? l.warnColor : l.highlightColor || "$accent", isNight, dm);
+        const fillHex = resolveThemeColor(model, isWarnActive(l, rawVal, snap) ? l.warnColor : l.highlightColor || "$accent", isNight, dm);
         ctx.fillStyle = argbToCss(fillHex, "#38BDF8");
         drawRoundRectPath(ctx, lx, ly, lw * ratio, lh, l.radius || 0);
         ctx.fill();
@@ -573,21 +713,61 @@ export async function renderDimToCanvas(canvas, {
           ctx.fill();
         }
       } else if (l.type === "navi_arrow") {
-        const cx = lx + lw / 2;
-        const topY = ly + lh * 0.16;
-        const midY = ly + lh * 0.44;
-        const botY = ly + lh * 0.84;
-        const hw = Math.min(lw, lh) * 0.28;
-        ctx.strokeStyle = argbToCss(hiHex, "#38BDF8");
-        ctx.lineWidth = Math.max(4, Math.min(lw, lh) * 0.11);
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(cx, botY);
-        ctx.lineTo(cx, topY);
-        ctx.moveTo(cx - hw, midY);
-        ctx.lineTo(cx, topY);
-        ctx.lineTo(cx + hw, midY);
-        ctx.stroke();
+        const svgStr = String(snap?.naviArrowSvg || "").trim();
+        let drewSvg = false;
+        if (svgStr && typeof Path2D !== "undefined") {
+          const dList = [];
+          if (svgStr.indexOf("<") < 0) {
+            dList.push(svgStr);
+          } else {
+            const re = /\bd\s*=\s*(?:"([^"]+)"|'([^']+)')/g;
+            let m;
+            while ((m = re.exec(svgStr)) && dList.length < 16) {
+              const d = m[1] || m[2];
+              if (d) dList.push(d);
+            }
+          }
+          if (dList.length) {
+            let bounds = null;
+            const vb = /\bviewBox\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(svgStr);
+            if (vb) {
+              const nums = (vb[1] || vb[2]).trim().split(/[\s,]+/).map(Number);
+              if (nums.length === 4 && nums.every(Number.isFinite) && nums[2] > 0 && nums[3] > 0) {
+                bounds = { x: nums[0], y: nums[1], w: nums[2], h: nums[3], cx: nums[0] + nums[2] * 0.5, cy: nums[1] + nums[3] * 0.5 };
+              }
+            }
+            if (!bounds) bounds = computeSvgPathListBounds(dList);
+            if (bounds && bounds.w > 0 && bounds.h > 0) {
+              const pad = Math.min(lw, lh) * 0.12;
+              const scale = Math.min((lw - pad * 2) / bounds.w, (lh - pad * 2) / bounds.h);
+              ctx.save();
+              ctx.translate(lx + lw * 0.5, ly + lh * 0.5);
+              ctx.scale(scale, scale);
+              ctx.translate(-bounds.cx, -bounds.cy);
+              ctx.fillStyle = argbToCss(hiHex, "#38BDF8");
+              for (const d of dList) ctx.fill(new Path2D(d));
+              ctx.restore();
+              drewSvg = true;
+            }
+          }
+        }
+        if (!drewSvg) {
+          const cx = lx + lw / 2;
+          const topY = ly + lh * 0.16;
+          const midY = ly + lh * 0.44;
+          const botY = ly + lh * 0.84;
+          const hw = Math.min(lw, lh) * 0.28;
+          ctx.strokeStyle = argbToCss(hiHex, "#38BDF8");
+          ctx.lineWidth = Math.max(4, Math.min(lw, lh) * 0.11);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx, botY);
+          ctx.lineTo(cx, topY);
+          ctx.moveTo(cx - hw, midY);
+          ctx.lineTo(cx, topY);
+          ctx.lineTo(cx + hw, midY);
+          ctx.stroke();
+        }
       } else if (l.type === "map") {
         if (amapPresenting) {
           ctx.save();
@@ -600,7 +780,7 @@ export async function renderDimToCanvas(canvas, {
             const im = await preload(l.src);
             if (im) ctx.drawImage(im, lx, ly, lw, lh);
           } else if (!l.background) {
-            ctx.fillStyle = "rgba(30,41,59,0.25)";
+            ctx.fillStyle = "rgba(30,41,59,0.20)";
             drawRoundRectPath(ctx, lx, ly, lw, lh, l.radius || 0);
             ctx.fill();
             drawAlignedText(ctx, "未开启导航投屏", lx, ly, lw, lh, Math.max(14, Math.min(lw, lh) * 0.12), "center", "#64748B", false);

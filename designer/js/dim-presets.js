@@ -2,7 +2,7 @@
  * 领克 820A 仪表 DIM 预设模板与「车机能力积木库」。
  * 全部默认坐标均已避开原车 A/H 实底区并贴合 1920×720 中央主视区。
  */
-import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612";
+import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r4";
 
 function clone(o) {
   return JSON.parse(JSON.stringify(o));
@@ -754,7 +754,7 @@ export const DIM_WIDGET_BLOCKS = [
     desc: "主/副驾加热通风档位 + 方向盘加热",
     build: (seq) => ({
       id: `comfort_${seq}`, type: "text",
-      bind: "主热{{vehicle.seatHeatDriver}} · 副热{{vehicle.seatHeatPass}} · 主风{{vehicle.seatVentDriver}} · 副风{{vehicle.seatVentPass}}",
+      bind: "主热{{vehicle.seatHeatDriver}} · 副热{{vehicle.seatHeatPass}} · 主风{{vehicle.seatVentDriver}} · 副风{{vehicle.seatVentPass}} · 盘热{{vehicle.steeringHeatLevel}}",
       x: 680, y: 598, w: 560, h: 34, size: 18, color: "$muted",
       background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1, radius: 17, align: "center",
     }),
@@ -778,7 +778,7 @@ export const DIM_WIDGET_BLOCKS = [
     desc: "仅在低油/低电/油压/水温/转向/变速箱告警时显示",
     build: (seq) => ({
       id: `warn_banner_${seq}`, type: "text",
-      bind: "⚠ 车辆告警 {{vehicle.warnFuelLow}} {{vehicle.warnEvLow}} {{vehicle.warnOilPressure}} {{vehicle.warnCoolantHigh}} {{vehicle.warnTransTempHigh}}",
+      bind: "⚠ 车辆告警 {{vehicle.warnFuelLow}} {{vehicle.warnEvLow}} {{vehicle.warnOilPressure}} {{vehicle.warnCoolantHigh}} {{vehicle.warnTransTempHigh}} {{vehicle.warnSteeringFault}} {{vehicle.warnTransmissionFault}}",
       x: 640, y: 240, w: 640, h: 42, size: 20, color: "#FFFFFF",
       background: "#CC991B1B", borderColor: "$warn", borderWidth: 2, radius: 21,
       align: "center", when: { warnActive: true },

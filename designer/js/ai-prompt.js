@@ -4,8 +4,8 @@
  * - 3 套可直接复制的 AI Prompt（全套策划 / 生图模板 / AI 编程助手）
  * - 可下载的 lynkco-theme-ai-guide.md 与 lynkco-theme-slots.json
  */
-import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612";
-import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612";
+import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612r4";
+import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612r4";
 
 export const AI_PROMPTS = {
   midjourney: `=== ① 领克 820A 仪表盘背景（1920×720 · 超宽 8:3）===
@@ -83,7 +83,7 @@ Minimalist luxury electric vehicle digital dashboard interface, subtle emerald g
 
 5. 打包格式与引擎版本：
    - 独立仪表包：扩展名为 .dimtheme（根 dim-theme.json）或 .xtz（dim/dim-theme.json）
-   - 车机引擎：com.uestcit.jimu.dimcast ≥ 1.5.6（兼容 1.3.0+ 旧主题）`
+   - 车机引擎：com.uestcit.jimu.dimcast ≥ 1.5.9（兼容 1.3.0+ 旧主题）`
 };
 
 /**
@@ -207,12 +207,12 @@ Single flat-modern automotive app icon for [应用名称], "${themeName}" theme 
    - 多媒体封面：\`dcy_cover_image.png\`（\`610×610\`）、\`music1x1_cover.png\`（\`280×280\`）；
    - 同名多语言路径（默认 / \`zh-rCN\` / \`en\`）必须同步写入，避免中文车机命中未替换路径。
 5. **输出方式**：可直接把生成的壁纸、图标、卡片底图导入积木主题设计器组包，或使用设计器同源 \`xtz-export.js\` + \`rro-resign.js\`（AOSP 平台签名）直接打出 \`{themeCode}.xtz\`。
-6. **仪表 DIM 开放主题（可选 · \`dim-theme/v1\` · \`dimcast ≥1.5.6\`）**：
+6. **仪表 DIM 开放主题（可选 · \`dim-theme/v1\` · \`dimcast ≥1.5.9\`）**：
    - 双格式：独立 \`.dimtheme\`（根 \`dim-theme.json\` + \`assets/*\`）或内嵌 \`.xtz\` 的 \`dim/\` 目录（\`dim/dim-theme.json\` + \`dim/assets/*\`）。
    - 画布固定 \`1920×720\`，避开弧形 A–H 实底区（参考 \`data/dim-geometry.json\`）；支持 ${DIM_LAYER_TYPES.length} 类图层：${DIM_LAYER_TYPES.map((t) => `\`${t.type}\``).join("/") }。
    - 支持 \`driveModeTokens\`（驾驶模式联动色）、\`fonts\`（\`.ttf/.otf\` ≤4MB）、\`blurAlbumArtFallback\`（封面柔焦暗底）、多行/译文歌词（\`lines: 1..3\`）、阈值/条件告警色（\`warnThreshold/warnWhen/warnColor\`）。
    - 驻车循环视频 \`background.parkVideoSrc\`（\`.mp4\` ≤24 MB）受引擎安全门禁强制保护，仅 \`THEME && gear=="P" && speed<=0.5\` 播放。
-   - 打包后可用 \`ota-apks/com.uestcit.jimu.dimcast/scripts/verify-dim-theme.py\` 或设计器内置「3 视角预览 & 自检」校验。`;
+   - 打包后可用 \`uestcit-dimcast/scripts/verify-dim-theme.py\` 或设计器内置「3 视角预览 & 自检」校验。`;
 
   return { full, image, agent };
 }
@@ -297,7 +297,7 @@ ${proSections}
 
 ---
 
-## 5. 仪表 DIM 开放主题（\`dim-theme/v1\` · 1920×720 · \`dimcast ≥1.5.6\`）
+## 5. 仪表 DIM 开放主题（\`dim-theme/v1\` · 1920×720 · \`dimcast ≥1.5.9\`）
 
 - **双格式**：独立 \`.dimtheme\`（根 \`dim-theme.json\` + \`assets/*\`）或内嵌 \`.xtz\` 的 \`dim/\` 目录（\`dim/dim-theme.json\` + \`dim/assets/*\`）。
 - **体积与安全上限**：\`dim-theme.json\` ≤ ${DIM_LIMITS.maxJsonBytes / 1024} KB；图片 ≤ ${DIM_LIMITS.maxImageBytes / 1048576} MB；字体（TTF/OTF）≤ ${DIM_LIMITS.maxFontBytes / 1048576} MB；驻车循环视频（MP4）≤ ${DIM_LIMITS.maxVideoBytes / 1048576} MB；严禁 \`..\` 与绝对路径。
@@ -330,7 +330,7 @@ export function buildAiSlotsManifest(ctx) {
       icons: {
         size: 144,
         format: "PNG",
-        modes: ["notnight (day -> icons_light)", "night (night -> icons)"],
+        modes: ["day -> icons_light", "night -> icons"],
         opaqueBgFixRequired: [
           "com.ecarx.hmi.png",
           "com.ecarx.qq.tool.png",
@@ -346,7 +346,7 @@ export function buildAiSlotsManifest(ctx) {
       ),
       dimCluster: {
         schema: "dim-theme/v1",
-        minEngine: "com.uestcit.jimu.dimcast >= 1.5.6 (backward compat 1.3.0+)",
+        minEngine: "com.uestcit.jimu.dimcast >= 1.5.9 (backward compat 1.3.0+)",
         canvas: { width: 1920, height: 720, recommendedCenter: [480, 290, 960, 305] },
         formats: [".dimtheme (root dim-theme.json)", ".xtz (dim/dim-theme.json)"],
         limits: {
@@ -359,7 +359,7 @@ export function buildAiSlotsManifest(ctx) {
         layerTypes: DIM_LAYER_TYPES.map((t) => t.type),
         tokens: DIM_TOKENS.map((t) => ({ key: t.key, group: t.group, numeric: t.numeric, powertrain: t.powertrain })),
         parkVideoSafetyGate: "THEME && gear == 'P' && speed <= 0.5 km/h",
-        validator: "ota-apks/com.uestcit.jimu.dimcast/scripts/verify-dim-theme.py",
+        validator: "uestcit-dimcast/scripts/verify-dim-theme.py",
       },
     },
     null,

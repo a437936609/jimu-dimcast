@@ -102,7 +102,7 @@ python -m http.server 8080
 
 ### 1. 规范特征
 - **固定逻辑画布**：1920 × 720 像素；
-- **12 种丰富图层**：`lyric`（多行动态歌词）、`clock`（时钟）、`text`（车况绑定文本）、`cover_art`（多媒体封面柔焦）、`progress`（进度条）、`vehicle_gauge`（电量/转速弧度表）、`spectrum`（频谱律动）、`navi_arrow`（导航引导）、`svg_path`（矢量图形）、`shape`（圆角面板）、`image`（贴图）、`group`（图层容器）；
+- **13 种丰富图层**：`lyric`（多行动态歌词）、`clock`（时钟）、`text`（车况绑定文本）、`cover_art`（多媒体封面柔焦）、`progress`（进度条）、`vehicle_gauge`（电量/转速弧度表）、`spectrum`（频谱律动）、`navi_arrow`（导航引导）、`map`（导航地图开窗）、`svg_path`（矢量图形）、`shape`（圆角面板）、`image`（贴图）、`group`（图层容器）；
 - **驾驶模式色彩联动**：支持 `SPORT`（赛博红）、`ECO`（青草绿）、`COMFORT`（极光蓝）动态色盘秒级响应。
 
 ### 2. 主题校验与工程直出

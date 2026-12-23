@@ -85,14 +85,10 @@ public final class DimOverlayHost {
     private final Runnable tickTask = new Runnable() {
         @Override
         public void run() {
-            if (!stateUsesOverlay(currentState)) {
+            if (!stateUsesOverlay(currentState) || !attached) {
                 return;
             }
             renderNow();
-            long delay = computeNextTickMs();
-            if (delay > 0L) {
-                main.postDelayed(this, delay);
-            }
         }
     };
 
@@ -153,10 +149,6 @@ public final class DimOverlayHost {
         }
         main.removeCallbacks(tickTask);
         renderNow();
-        long delay = computeNextTickMs();
-        if (delay > 0L) {
-            main.postDelayed(tickTask, delay);
-        }
     }
 
     public boolean isAttached() {
@@ -353,6 +345,7 @@ public final class DimOverlayHost {
                 TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
                         model.mapOverlayLayers, snap, model.width, model.height, 4);
                 if (b.isEmpty()) {
+                    main.removeCallbacks(tickTask);
                     detachWindow();
                     return;
                 }
@@ -415,7 +408,21 @@ public final class DimOverlayHost {
             lastFormat = format;
         } catch (Throwable t) {
             LogUtils.w(TAG, "Overlay attach/update failed: " + t.getMessage());
+            if (parkVideo != null) {
+                parkVideo.setAllowed(false);
+            }
+            if (sceneView != null) {
+                sceneView.setVideoUnderlayActive(false);
+            }
+            if (attached && dimWm != null && rootView != null) {
+                try { dimWm.removeViewImmediate(rootView); } catch (Throwable ignored) {}
+            }
             attached = false;
+            lastWinX = -1;
+            lastWinY = -1;
+            lastWinW = -1;
+            lastWinH = -1;
+            lastFormat = -1;
         }
         if (attached != wasAttached) {
             notifyAttachStateChanged();
@@ -443,22 +450,33 @@ public final class DimOverlayHost {
         lastWinW = -1;
         lastWinH = -1;
         lastFormat = -1;
+        main.removeCallbacks(tickTask);
         if (wasAttached) {
             notifyAttachStateChanged();
         }
     }
 
+    private boolean isParkVideoActive() {
+        return parkVideo != null && currentState.isFullscreenTheme() && parkVideoFile != null
+                && DimSafetyGate.isParkVideoAllowed(currentState, DimDataHub.get().snapshot());
+    }
+
     private long computeNextTickMs() {
-        if (!stateUsesOverlay(currentState)) {
+        if (!stateUsesOverlay(currentState) || !attached) {
             return 0L;
         }
         DimThemePackageReader.LoadedPackage pkg = activePackageForState(currentState);
         DimThemeModel model = pkg != null ? pkg.model : null;
         boolean isOverlay = !currentState.isFullscreenTheme();
         if (model != null && DimDataHub.get().needsFastTick() && model.hasAnimatedLayer(isOverlay)) {
-            return FAST_TICK_MS;
+            if (!isOverlay || DimSafetyGate.isAmbientAnimationAllowed(DimDataHub.get().snapshot())) {
+                return FAST_TICK_MS;
+            }
         }
         if (model != null && model.hasClockLayer(isOverlay, true)) {
+            return SLOW_TICK_MS;
+        }
+        if (isParkVideoActive()) {
             return SLOW_TICK_MS;
         }
         if (model != null && model.hasClockLayer(isOverlay, false)) {

@@ -26,6 +26,12 @@ public final class DimPreferences {
     public static final float DEFAULT_FONT_SCALE = 1.0f;
     public static final float DEFAULT_NIGHT_DIM = 0.58f;
     public static final float DEFAULT_PILL_ALPHA = 0.90f;
+    public static final float MIN_FONT_SCALE = 0.50f;
+    public static final float MAX_FONT_SCALE = 2.00f;
+    public static final float MIN_NIGHT_DIM = 0.00f;
+    public static final float MAX_NIGHT_DIM = 1.00f;
+    public static final float MIN_PILL_ALPHA = 0.00f;
+    public static final float MAX_PILL_ALPHA = 1.00f;
     public static final boolean DEFAULT_SHOW_CALIBRATOR = false;
     public static final boolean DEFAULT_SHOW_QUICK_BALL = false;
     public static final boolean DEFAULT_SHOW_DEBUG_HUD = false;
@@ -71,13 +77,13 @@ public final class DimPreferences {
     public void setOffsetY(int v) { prefs.edit().putInt(KEY_OFFSET_Y, clamp(v, -200, 200)).apply(); }
 
     public float getFontScale() { return prefs.getFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE); }
-    public void setFontScale(float v) { prefs.edit().putFloat(KEY_FONT_SCALE, clampF(v, 0.75f, 1.4f)).apply(); }
+    public void setFontScale(float v) { prefs.edit().putFloat(KEY_FONT_SCALE, clampF(v, MIN_FONT_SCALE, MAX_FONT_SCALE)).apply(); }
 
     public float getNightDimFactor() { return prefs.getFloat(KEY_NIGHT_DIM, DEFAULT_NIGHT_DIM); }
-    public void setNightDimFactor(float v) { prefs.edit().putFloat(KEY_NIGHT_DIM, clampF(v, 0.30f, 1.0f)).apply(); }
+    public void setNightDimFactor(float v) { prefs.edit().putFloat(KEY_NIGHT_DIM, clampF(v, MIN_NIGHT_DIM, MAX_NIGHT_DIM)).apply(); }
 
     public float getPillAlpha() { return prefs.getFloat(KEY_PILL_ALPHA, DEFAULT_PILL_ALPHA); }
-    public void setPillAlpha(float v) { prefs.edit().putFloat(KEY_PILL_ALPHA, clampF(v, 0.35f, 1.0f)).apply(); }
+    public void setPillAlpha(float v) { prefs.edit().putFloat(KEY_PILL_ALPHA, clampF(v, MIN_PILL_ALPHA, MAX_PILL_ALPHA)).apply(); }
 
     public boolean isShowCalibrator() { return prefs.getBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR); }
     public void setShowCalibrator(boolean v) { prefs.edit().putBoolean(KEY_CALIBRATOR, v).apply(); }

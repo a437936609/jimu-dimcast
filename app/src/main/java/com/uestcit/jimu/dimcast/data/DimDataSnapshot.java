@@ -325,8 +325,9 @@ public final class DimDataSnapshot {
         this.sunroofOpen = b.sunroofOpen;
         this.wpcState = b.wpcState;
         this.speedLimit = Math.max(0, b.speedLimit);
-        this.speeding = b.speeding || (this.speedLimit > 0 && Float.isFinite(this.speedKmh)
-                && this.speedKmh > (this.speedLimit + 2.0f));
+        this.speeding = this.speedLimit > 0 && Float.isFinite(this.speedKmh)
+                && (this.speedKmh > (this.speedLimit + 2.0f)
+                || (b.speeding && this.speedKmh > this.speedLimit));
         this.cellularSignal = b.cellularSignal;
         this.phoneConnected = b.phoneConnected;
         this.phoneBatteryPct = b.phoneBatteryPct;
@@ -336,9 +337,10 @@ public final class DimDataSnapshot {
         this.weatherCity = safe(b.weatherCity);
         this.offsetX = b.offsetX;
         this.offsetY = b.offsetY;
-        this.fontScale = b.fontScale <= 0f ? 1f : b.fontScale;
-        this.nightDimFactor = Math.max(0.25f, Math.min(1f, b.nightDimFactor));
-        this.pillAlpha = Math.max(0.2f, Math.min(1f, b.pillAlpha));
+        this.fontScale = b.fontScale <= 0f ? 1f
+                : Math.max(DimPreferences.MIN_FONT_SCALE, Math.min(DimPreferences.MAX_FONT_SCALE, b.fontScale));
+        this.nightDimFactor = Math.max(DimPreferences.MIN_NIGHT_DIM, Math.min(DimPreferences.MAX_NIGHT_DIM, b.nightDimFactor));
+        this.pillAlpha = Math.max(DimPreferences.MIN_PILL_ALPHA, Math.min(DimPreferences.MAX_PILL_ALPHA, b.pillAlpha));
         this.showCalibrator = b.showCalibrator;
         this.showDebugHud = b.showDebugHud;
         this.nowWallMs = b.nowWallMs;

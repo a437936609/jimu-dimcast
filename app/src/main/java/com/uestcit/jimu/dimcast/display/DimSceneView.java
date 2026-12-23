@@ -187,33 +187,48 @@ public final class DimSceneView extends View {
         if (effectiveMode == DimMode.MAP_OVERLAY) {
             canvas.translate(-windowOffsetX, -windowOffsetY);
             if (model.hasActiveOverlayViewport()) {
-                DimThemeModel.ViewportSpec vp = model.mapOverlayViewport;
-                canvas.save();
-                tempRect.set(vp.x, vp.y, vp.x + vp.w, vp.y + vp.h);
-                if (vp.borderRadius > 0f) {
-                    clipPath.reset();
-                    clipPath.addRoundRect(tempRect, vp.borderRadius, vp.borderRadius, Path.Direction.CW);
-                    canvas.clipOutPath(clipPath);
-                } else {
-                    canvas.clipOutRect(tempRect);
-                }
-                canvas.drawColor(Color.BLACK);
-                canvas.restore();
-                if (vp.dimScrim > 0.005f) {
-                    paint.setShader(null);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(Color.argb(Math.round(vp.dimScrim * 255f), 0, 0, 0));
+                if (snapshot.amapPresenting) {
+                    DimThemeModel.ViewportSpec vp = model.mapOverlayViewport;
+                    canvas.save();
+                    tempRect.set(vp.x, vp.y, vp.x + vp.w, vp.y + vp.h);
                     if (vp.borderRadius > 0f) {
-                        canvas.drawRoundRect(tempRect, vp.borderRadius, vp.borderRadius, paint);
+                        clipPath.reset();
+                        clipPath.addRoundRect(tempRect, vp.borderRadius, vp.borderRadius, Path.Direction.CW);
+                        canvas.clipOutPath(clipPath);
                     } else {
-                        canvas.drawRect(tempRect, paint);
+                        canvas.clipOutRect(tempRect);
                     }
-                    paint.setAlpha(255);
+                    canvas.drawColor(Color.BLACK);
+                    canvas.restore();
+                    if (vp.dimScrim > 0.005f) {
+                        paint.setShader(null);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Color.argb(Math.round(vp.dimScrim * 255f), 0, 0, 0));
+                        if (vp.borderRadius > 0f) {
+                            canvas.drawRoundRect(tempRect, vp.borderRadius, vp.borderRadius, paint);
+                        } else {
+                            canvas.drawRect(tempRect, paint);
+                        }
+                        paint.setAlpha(255);
+                    }
+                } else {
+                    drawThemeBackground(canvas, model);
+                    if (snapshot.nightMode && snapshot.nightDimFactor < 0.99f) {
+                        int dimAlpha = Math.round((1f - snapshot.nightDimFactor) * 190f);
+                        paint.setShader(null);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(Color.argb(dimAlpha, 0, 0, 0));
+                        canvas.drawRect(0, 0, model.width, model.height, paint);
+                        paint.setAlpha(255);
+                    }
                 }
             }
-            drawLayers(canvas, model, model.mapOverlayLayers, 0, 0, true);
+            drawLayers(canvas, model, model.mapOverlayLayers, 0, 0, true, true, 1f);
             if (snapshot.showDebugHud) {
+                canvas.save();
+                canvas.translate(windowOffsetX, windowOffsetY);
                 drawDebugHudOverlay(canvas, model);
+                canvas.restore();
             }
         } else if (effectiveMode == DimMode.THEME) {
             if (videoUnderlayActive) {
@@ -221,7 +236,7 @@ public final class DimSceneView extends View {
                 drawVideoScrim(canvas, model);
             } else {
                 mapHolesReusable.clear();
-                collectActiveMapHoles(model.themeLayers, 0, 0, mapHolesReusable);
+                collectActiveMapHoles(model.themeLayers, 0, 0, true, mapHolesReusable);
                 boolean clipMapHoles = snapshot.amapPresenting && !mapHolesReusable.isEmpty();
                 if (clipMapHoles) {
                     canvas.save();
@@ -243,13 +258,13 @@ public final class DimSceneView extends View {
                     drawThemeBackground(canvas, model);
                 }
             }
-            drawLayers(canvas, model, model.themeLayers, 0, 0, false);
+            drawLayers(canvas, model, model.themeLayers, 0, 0, false, true, 1f);
             if (snapshot.nightMode && snapshot.nightDimFactor < 0.99f) {
                 int dimAlpha = Math.round((1f - snapshot.nightDimFactor) * 190f);
                 paint.setShader(null);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.argb(dimAlpha, 0, 0, 0));
-                canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
+                canvas.drawRect(0, 0, model.width, model.height, paint);
                 paint.setAlpha(255);
             }
             if (snapshot.showCalibrator) {
@@ -287,17 +302,19 @@ public final class DimSceneView extends View {
             String src = snapshot.nightMode && !bg.nightSrc.isEmpty() ? bg.nightSrc : bg.daySrc;
             if (src.isEmpty()) src = bg.nightSrc;
             Bitmap bm = getThemeBitmap(src, true);
+            boolean blurredFallbackUsed = false;
             if (bm != null && !bm.isRecycled()) {
                 tempSrcRect.set(0, 0, bm.getWidth(), bm.getHeight());
                 tempRect.set(0, 0, w, h);
                 canvas.drawBitmap(bm, tempSrcRect, tempRect, paint);
-            } else if (bg.blurAlbumArtFallback && drawBlurredCoverBackdrop(canvas, model, w, h)) {
-                // Rendered blurred album cover fallback
+            } else if (bg.blurAlbumArtFallback && snapshot.musicActive
+                    && drawBlurredCoverBackdrop(canvas, model, w, h)) {
+                blurredFallbackUsed = true;
             } else {
                 paint.setColor(0xFF0B1220);
                 canvas.drawRect(0, 0, w, h, paint);
             }
-            if (!bg.scrimColor.isEmpty()) {
+            if (!blurredFallbackUsed && !bg.scrimColor.isEmpty()) {
                 int scrim = resolveColor(model, bg.scrimColor, Color.TRANSPARENT);
                 if (scrim != 0) {
                     paint.setColor(scrim);
@@ -406,7 +423,9 @@ public final class DimSceneView extends View {
             List<DimThemeModel.LayerSpec> layers,
             int parentX,
             int parentY,
-            boolean isOverlayMode) {
+            boolean isOverlayMode,
+            boolean isRoot,
+            float parentAlpha) {
         if (layers == null || layers.isEmpty()) return;
         for (DimThemeModel.LayerSpec layer : layers) {
             if (layer == null || layer.hidden) {
@@ -419,15 +438,18 @@ public final class DimSceneView extends View {
             int ly = layer.y + parentY;
             int lw = layer.w;
             int lh = layer.h;
-            float lAlpha = layer.alpha;
+            float lAlpha = Float.isFinite(layer.alpha) ? Math.max(0f, Math.min(1f, layer.alpha)) : 1f;
             if (snapshot.crossViewShowing && layer.crossViewAdjust != null) {
                 if (layer.crossViewAdjust.x != null) lx = layer.crossViewAdjust.x + parentX;
                 if (layer.crossViewAdjust.y != null) ly = layer.crossViewAdjust.y + parentY;
                 if (layer.crossViewAdjust.w != null) lw = layer.crossViewAdjust.w;
                 if (layer.crossViewAdjust.h != null) lh = layer.crossViewAdjust.h;
-                if (layer.crossViewAdjust.alpha != null) lAlpha = layer.crossViewAdjust.alpha;
+                if (layer.crossViewAdjust.alpha != null && Float.isFinite(layer.crossViewAdjust.alpha)) {
+                    lAlpha = Math.max(0f, Math.min(1f, layer.crossViewAdjust.alpha));
+                }
             }
-            if (parentX == 0 && parentY == 0) {
+            lAlpha *= parentAlpha;
+            if (isRoot) {
                 lx += snapshot.offsetX;
                 ly += snapshot.offsetY;
             }
@@ -443,7 +465,7 @@ public final class DimSceneView extends View {
 
             switch (layer.type) {
                 case "group":
-                    drawLayers(canvas, model, layer.children, lx, ly, isOverlayMode);
+                    drawLayers(canvas, model, layer.children, lx, ly, isOverlayMode, false, lAlpha);
                     break;
                 case "svg_path":
                     drawSvgPath(canvas, model, layer, lx, ly, lAlpha);
@@ -500,10 +522,8 @@ public final class DimSceneView extends View {
         boolean isPresentingMap = "map".equals(layer.type) && snapshot != null && snapshot.amapPresenting;
         if (!layer.background.isEmpty() && !isPresentingMap) {
             int bg = resolveColor(model, layer.background, Color.TRANSPARENT);
-            if (isOverlayMode) {
-                int a = Math.round(Color.alpha(bg) * snapshot.pillAlpha * lAlpha);
-                bg = Color.argb(Math.max(0, Math.min(255, a)), Color.red(bg), Color.green(bg), Color.blue(bg));
-            }
+            float factor = isOverlayMode ? snapshot.pillAlpha * lAlpha : lAlpha;
+            bg = applyAlpha(bg, factor);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(bg);
@@ -513,7 +533,7 @@ public final class DimSceneView extends View {
             float boundNum = layer.valueBind.isEmpty() ? Float.NaN
                     : DimTemplateBinder.bindFloat(layer.valueBind, snapshot, Float.NaN);
             String rawBc = isWarnActive(layer, boundNum) ? layer.warnColor : layer.borderColor;
-            int bc = resolveColor(model, rawBc, Color.TRANSPARENT);
+            int bc = applyAlpha(resolveColor(model, rawBc, Color.TRANSPARENT), lAlpha);
             strokePaint.setStrokeWidth(layer.borderWidth);
             strokePaint.setColor(bc);
             canvas.drawRoundRect(tempRect, layer.radius, layer.radius, strokePaint);
@@ -523,27 +543,26 @@ public final class DimSceneView extends View {
     private void drawSvgPath(
             Canvas canvas, DimThemeModel model, DimThemeModel.LayerSpec layer, int offsetX, int offsetY, float lAlpha) {
         if (layer.pathData.isEmpty()) return;
-        Path p = pathCache.get(layer.id);
+        String cacheKey = layer.id + "\0" + layer.pathData;
+        Path p = pathCache.get(cacheKey);
         if (p == null) {
             p = SvgPathParser.parse(layer.pathData);
-            pathCache.put(layer.id, p);
+            pathCache.put(cacheKey, p);
         }
         canvas.save();
         if (offsetX != 0 || offsetY != 0) {
             canvas.translate(offsetX, offsetY);
         }
         if (!layer.strokeColor.isEmpty() && layer.strokeWidth > 0f) {
-            int sc = resolveColor(model, layer.strokeColor, Color.WHITE);
-            int a = Math.round(Color.alpha(sc) * lAlpha);
-            strokePaint.setColor(Color.argb(a, Color.red(sc), Color.green(sc), Color.blue(sc)));
+            int sc = applyAlpha(resolveColor(model, layer.strokeColor, Color.WHITE), lAlpha);
+            strokePaint.setColor(sc);
             strokePaint.setStrokeWidth(layer.strokeWidth);
             canvas.drawPath(p, strokePaint);
         } else if (!layer.color.isEmpty()) {
-            int fc = resolveColor(model, layer.color, Color.WHITE);
-            int a = Math.round(Color.alpha(fc) * lAlpha);
+            int fc = applyAlpha(resolveColor(model, layer.color, Color.WHITE), lAlpha);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(a, Color.red(fc), Color.green(fc), Color.blue(fc)));
+            paint.setColor(fc);
             canvas.drawPath(p, paint);
         }
         canvas.restore();
@@ -582,9 +601,9 @@ public final class DimSceneView extends View {
         } else {
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF1E293B);
+            paint.setColor(applyAlpha(0xFF1E293B, lAlpha));
             canvas.drawRect(tempRect, paint);
-            textPaint.setColor(0xFF64748B);
+            textPaint.setColor(applyAlpha(0xFF64748B, lAlpha));
             textPaint.setTextSize(Math.min(w, h) * 0.42f);
             textPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -730,8 +749,9 @@ public final class DimSceneView extends View {
             int x, int y, int w, int h,
             float lAlpha) {
         if (w <= 0 || h <= 0) return;
-        float val = DimTemplateBinder.bindFloat(layer.valueBind, snapshot, 0f);
-        float ratio = Math.max(0f, Math.min(1f, (val - layer.min) / (layer.max - layer.min)));
+        float rawVal = DimTemplateBinder.bindFloat(layer.valueBind, snapshot, Float.NaN);
+        float numForRatio = Float.isFinite(rawVal) ? rawVal : 0f;
+        float ratio = Math.max(0f, Math.min(1f, (numForRatio - layer.min) / (layer.max - layer.min)));
         tempRect.set(x, y, x + w, y + h);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
@@ -739,7 +759,7 @@ public final class DimSceneView extends View {
         paint.setColor(applyAlpha(resolveColor(model, layer.color, 0x33FFFFFF), lAlpha));
         canvas.drawRoundRect(tempRect, layer.radius, layer.radius, paint);
         tempRect.set(x, y, x + w * ratio, y + h);
-        String fillRaw = isWarnActive(layer, val) ? layer.warnColor : layer.highlightColor;
+        String fillRaw = isWarnActive(layer, rawVal) ? layer.warnColor : layer.highlightColor;
         paint.setColor(applyAlpha(resolveColor(model, fillRaw, 0xFF38BDF8), lAlpha));
         canvas.drawRoundRect(tempRect, layer.radius, layer.radius, paint);
     }
@@ -867,12 +887,17 @@ public final class DimSceneView extends View {
 
     private void drawDebugHudOverlay(Canvas canvas, DimThemeModel model) {
         if (snapshot == null || model == null) return;
-        int w = model.width > 0 ? model.width : getWidth();
-        int panelW = Math.min(1840, w - 40);
-        int panelH = 92;
-        int left = 20;
-        int top = 16;
+        int availW = getWidth() > 0 ? Math.min(model.width > 0 ? model.width : getWidth(), getWidth()) : model.width;
+        int availH = getHeight() > 0 ? Math.min(model.height > 0 ? model.height : getHeight(), getHeight()) : model.height;
+        if (availW <= 40 || availH <= 24) return;
+        int panelW = Math.min(1840, availW - Math.min(40, availW / 5));
+        int panelH = Math.min(92, availH - 8);
+        int left = Math.max(0, Math.min(20, (availW - panelW) / 2));
+        int top = Math.max(0, Math.min(16, (availH - panelH) / 2));
         tempRect.set(left, top, left + panelW, top + panelH);
+
+        canvas.save();
+        canvas.clipRect(tempRect);
 
         // Background glass
         paint.setShader(null);
@@ -926,8 +951,11 @@ public final class DimSceneView extends View {
 
         // Line 2: Tires, Doors, Locks, Comfort, TSR, Network
         float textY2 = top + 52f;
-        String tires = String.format(Locale.US, "TPMS:[FL:%.1f FR:%.1f RL:%.1f RR:%.1f kPa]",
-                snapshot.tireFLKpa, snapshot.tireFRKpa, snapshot.tireRLKpa, snapshot.tireRRKpa);
+        String tires = "TPMS:[FL:" + (Float.isFinite(snapshot.tireFLKpa) ? String.format(Locale.US, "%.1f", snapshot.tireFLKpa) : "--")
+                + " FR:" + (Float.isFinite(snapshot.tireFRKpa) ? String.format(Locale.US, "%.1f", snapshot.tireFRKpa) : "--")
+                + " RL:" + (Float.isFinite(snapshot.tireRLKpa) ? String.format(Locale.US, "%.1f", snapshot.tireRLKpa) : "--")
+                + " RR:" + (Float.isFinite(snapshot.tireRRKpa) ? String.format(Locale.US, "%.1f", snapshot.tireRRKpa) : "--")
+                + " kPa]";
 
         String doorLock = "DOOR:" + (snapshot.doorOpen ? ("OPEN(" + snapshot.doorLabel + ")") : "CLOSED")
                 + " | LOCK:" + (snapshot.allLocked ? "LOCKED" : (snapshot.lockLabel.isEmpty() ? "UNLOCKED" : snapshot.lockLabel));
@@ -958,6 +986,7 @@ public final class DimSceneView extends View {
         textPaint.setColor(0xFF38BDF8);
         canvas.drawText(line3, left + 14f, textY3, textPaint);
         textPaint.setTypeface(Typeface.DEFAULT);
+        canvas.restore();
     }
 
     private Bitmap getThemeBitmap(String relPath, boolean rgb565) {
@@ -1053,10 +1082,10 @@ public final class DimSceneView extends View {
             tempRect.set(x, y, x + w, y + h);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x331E293B);
+            paint.setColor(applyAlpha(0x331E293B, lAlpha));
             canvas.drawRoundRect(tempRect, layer.radius, layer.radius, paint);
 
-            textPaint.setColor(0xFF64748B);
+            textPaint.setColor(applyAlpha(0xFF64748B, lAlpha));
             textPaint.setTextSize(Math.max(14f, Math.min(w, h) * 0.12f));
             textPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -1085,6 +1114,7 @@ public final class DimSceneView extends View {
             List<DimThemeModel.LayerSpec> layers,
             int parentX,
             int parentY,
+            boolean isRoot,
             List<ResolvedMapHole> out) {
         if (layers == null || layers.isEmpty()) return;
         for (DimThemeModel.LayerSpec layer : layers) {
@@ -1104,7 +1134,7 @@ public final class DimSceneView extends View {
                 if (layer.crossViewAdjust.w != null) lw = layer.crossViewAdjust.w;
                 if (layer.crossViewAdjust.h != null) lh = layer.crossViewAdjust.h;
             }
-            if (parentX == 0 && parentY == 0) {
+            if (isRoot) {
                 lx += snapshot.offsetX;
                 ly += snapshot.offsetY;
             }
@@ -1112,7 +1142,7 @@ public final class DimSceneView extends View {
                 out.add(new ResolvedMapHole(lx, ly, lw, lh, layer.radius));
             }
             if (layer.children != null && !layer.children.isEmpty()) {
-                collectActiveMapHoles(layer.children, lx, ly, out);
+                collectActiveMapHoles(layer.children, lx, ly, false, out);
             }
         }
     }

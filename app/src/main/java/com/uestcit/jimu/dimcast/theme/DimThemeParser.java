@@ -29,17 +29,17 @@ public final class DimThemeParser {
         } catch (org.json.JSONException e) {
             throw new IllegalArgumentException("Invalid dim-theme.json: " + e.getMessage(), e);
         }
-        String schema = root.optString("schema", "");
+        String schema = optStr(root, "schema", "");
         if (!DimThemeModel.SCHEMA_V1.equals(schema)) {
             throw new IllegalArgumentException("Unsupported schema: " + schema);
         }
-        String id = sanitizeId(root.optString("id", ""));
+        String id = sanitizeId(optStr(root, "id", ""));
         if (id.isEmpty()) {
             throw new IllegalArgumentException("Missing valid theme id");
         }
-        String name = root.optString("name", id).trim();
-        String author = root.optString("author", "").trim();
-        String version = root.optString("version", "1.0.0").trim();
+        String name = optStr(root, "name", id).trim();
+        String author = optStr(root, "author", "").trim();
+        String version = optStr(root, "version", "1.0.0").trim();
 
         JSONObject canvas = root.optJSONObject("canvas");
         int width = canvas != null ? clamp(canvas.optInt("width", 1920), 320, 3840) : 1920;
@@ -77,12 +77,17 @@ public final class DimThemeParser {
         int w = obj.optInt("w", 0);
         int h = obj.optInt("h", 0);
         if (w <= 0 || h <= 0) return null;
-        int x = clamp(obj.optInt("x", 0), 0, canvasW);
-        int y = clamp(obj.optInt("y", 0), 0, canvasH);
-        int clampedW = clamp(w, 1, canvasW);
-        int clampedH = clamp(h, 1, canvasH);
-        float radius = (float) obj.optDouble("borderRadius", obj.optDouble("radius", 0.0));
-        float scrim = (float) obj.optDouble("dimScrim", 0.0);
+        int x = clamp(obj.optInt("x", 0), 0, Math.max(0, canvasW - 1));
+        int y = clamp(obj.optInt("y", 0), 0, Math.max(0, canvasH - 1));
+        int clampedW = clamp(w, 1, Math.max(1, canvasW - x));
+        int clampedH = clamp(h, 1, Math.max(1, canvasH - y));
+        double rawRadius = obj.has("borderRadius") && !obj.isNull("borderRadius")
+                ? obj.optDouble("borderRadius", 0.0)
+                : (obj.has("radius") && !obj.isNull("radius") ? obj.optDouble("radius", 0.0) : 0.0);
+        float radius = Double.isFinite(rawRadius) ? (float) Math.max(0.0, rawRadius) : 0f;
+        double rawScrim = obj.has("dimScrim") && !obj.isNull("dimScrim")
+                ? obj.optDouble("dimScrim", 0.0) : 0.0;
+        float scrim = Double.isFinite(rawScrim) ? (float) Math.max(0.0, Math.min(1.0, rawScrim)) : 0f;
         return new DimThemeModel.ViewportSpec(x, y, clampedW, clampedH, radius, scrim);
     }
 
@@ -138,13 +143,25 @@ public final class DimThemeParser {
         return fallback;
     }
 
+    private static String optStr(JSONObject o, String key, String fallback) {
+        if (o == null || !o.has(key) || o.isNull(key)) return fallback;
+        String v = o.optString(key, fallback);
+        return v == null ? fallback : v;
+    }
+
+    private static float optFloatFinite(JSONObject o, String key, float fallback) {
+        if (o == null || !o.has(key) || o.isNull(key)) return fallback;
+        double d = o.optDouble(key, Double.NaN);
+        return Double.isFinite(d) ? (float) d : fallback;
+    }
+
     private static Map<String, String> parseTokenMap(JSONObject obj) {
         if (obj == null) return Collections.emptyMap();
         Map<String, String> out = new HashMap<>();
         Iterator<String> keys = obj.keys();
         while (keys.hasNext()) {
             String k = keys.next();
-            String v = obj.optString(k, "").trim();
+            String v = optStr(obj, k, "").trim();
             if (!k.isEmpty() && !v.isEmpty()) {
                 out.put(k, v);
             }
@@ -174,7 +191,7 @@ public final class DimThemeParser {
         Iterator<String> keys = obj.keys();
         while (keys.hasNext()) {
             String k = keys.next();
-            String rel = safeRelativeAssetPath(obj.optString(k, ""));
+            String rel = safeRelativeAssetPath(optStr(obj, k, ""));
             String lower = rel.toLowerCase();
             if (!k.trim().isEmpty() && (lower.endsWith(".ttf") || lower.endsWith(".otf"))) {
                 out.put(k.trim(), rel);
@@ -186,15 +203,15 @@ public final class DimThemeParser {
     private static DimThemeModel.BackgroundSpec parseBackground(JSONObject obj) {
         if (obj == null) return DimThemeModel.BackgroundSpec.defaultGradient();
         return new DimThemeModel.BackgroundSpec(
-                obj.optString("type", "gradient").trim(),
-                obj.optString("color", "").trim(),
-                obj.optString("topColor", "#0B1220").trim(),
-                obj.optString("bottomColor", "#111D33").trim(),
-                obj.optString("accentGlow", "#38BDF8").trim(),
-                safeRelativeAssetPath(obj.optString("daySrc", "")),
-                safeRelativeAssetPath(obj.optString("nightSrc", "")),
-                safeRelativeAssetPath(obj.optString("parkVideoSrc", "")),
-                obj.optString("scrimColor", "").trim(),
+                optStr(obj, "type", "gradient").trim(),
+                optStr(obj, "color", "").trim(),
+                optStr(obj, "topColor", "#0B1220").trim(),
+                optStr(obj, "bottomColor", "#111D33").trim(),
+                optStr(obj, "accentGlow", "#38BDF8").trim(),
+                safeRelativeAssetPath(optStr(obj, "daySrc", "")),
+                safeRelativeAssetPath(optStr(obj, "nightSrc", "")),
+                safeRelativeAssetPath(optStr(obj, "parkVideoSrc", "")),
+                optStr(obj, "scrimColor", "").trim(),
                 obj.optBoolean("blurAlbumArtFallback", false));
     }
 
@@ -207,7 +224,7 @@ public final class DimThemeParser {
         for (int i = 0; i < count; i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o == null) continue;
-            String type = o.optString("type", "").trim();
+            String type = optStr(o, "type", "").trim();
             if (type.isEmpty()) continue;
 
             DimThemeModel.ConditionSpec when = parseCondition(o.optJSONObject("when"));
@@ -218,105 +235,114 @@ public final class DimThemeParser {
             List<DimThemeModel.LayerSpec> children = "group".equals(type)
                     ? parseLayers(o.optJSONArray("children"), depth + 1)
                     : Collections.emptyList();
-            float warnThreshold = o.has("warnThreshold") && !o.isNull("warnThreshold")
-                    ? (float) o.optDouble("warnThreshold", Double.NaN) : Float.NaN;
+            float warnThreshold = optFloatFinite(o, "warnThreshold", Float.NaN);
 
             out.add(new DimThemeModel.LayerSpec(
-                    o.optString("id", "layer_" + i).trim(),
+                    optStr(o, "id", "layer_" + i).trim(),
                     type,
                     o.optInt("x", 0),
                     o.optInt("y", 0),
                     o.optInt("w", 0),
                     o.optInt("h", 0),
-                    (float) o.optDouble("radius", 0.0),
-                    o.optString("color", "#FFFFFF").trim(),
-                    o.optString("highlightColor", "#38BDF8").trim(),
-                    o.optString("background", "").trim(),
-                    o.optString("borderColor", "").trim(),
-                    (float) o.optDouble("borderWidth", 0.0),
-                    o.optString("strokeColor", "").trim(),
-                    (float) o.optDouble("strokeWidth", 0.0),
-                    (float) o.optDouble("alpha", 1.0),
-                    (float) o.optDouble("size", 24.0),
-                    o.optString("align", "left").trim(),
-                    o.optString("format", "HH:mm").trim(),
-                    o.optString("bind", "").trim(),
-                    safeRelativeAssetPath(o.optString("src", "")),
-                    o.optString("pathData", "").trim(),
+                    Math.max(0f, optFloatFinite(o, "radius", 0f)),
+                    optStr(o, "color", "$text").trim(),
+                    optStr(o, "highlightColor", "$accent").trim(),
+                    optStr(o, "background", "").trim(),
+                    optStr(o, "borderColor", "").trim(),
+                    Math.max(0f, optFloatFinite(o, "borderWidth", 0f)),
+                    optStr(o, "strokeColor", "").trim(),
+                    Math.max(0f, optFloatFinite(o, "strokeWidth", 0f)),
+                    Math.max(0f, Math.min(1f, optFloatFinite(o, "alpha", 1f))),
+                    Math.max(1f, optFloatFinite(o, "size", 24f)),
+                    optStr(o, "align", "left").trim(),
+                    optStr(o, "format", "clock".equals(type) ? "HH:mm" : "").trim(),
+                    optStr(o, "bind", "").trim(),
+                    safeRelativeAssetPath(optStr(o, "src", "")),
+                    optStr(o, "pathData", "").trim(),
                     o.optInt("lines", 1),
                     o.optBoolean("showTitleWhenNoLyric", true),
                     o.optBoolean("spinWhenPlaying", false),
-                    (float) o.optDouble("min", 0.0),
-                    (float) o.optDouble("max", 100.0),
-                    o.optString("valueBind", "").trim(),
+                    optFloatFinite(o, "min", 0f),
+                    optFloatFinite(o, "max", 100f),
+                    optStr(o, "valueBind", "").trim(),
                     when,
                     crossAdj,
                     children,
-                    o.optString("font", "").trim(),
+                    optStr(o, "font", "").trim(),
                     o.optBoolean("showTranslation", false),
-                    o.optString("dimColor", "").trim(),
+                    optStr(o, "dimColor", "").trim(),
                     warnThreshold,
-                    o.optString("warnDirection", "above").trim(),
-                    o.optString("warnColor", "").trim(),
+                    optStr(o, "warnDirection", "above").trim(),
+                    optStr(o, "warnColor", "").trim(),
                     warnWhen,
                     o.optBoolean("hidden", false)));
         }
         return out;
     }
 
+    private static Boolean optBoolOrNull(JSONObject o, String key) {
+        return (o.has(key) && !o.isNull(key)) ? Boolean.valueOf(o.optBoolean(key)) : null;
+    }
+
     private static DimThemeModel.ConditionSpec parseCondition(JSONObject o) {
         if (o == null) return null;
-        Boolean turnLeft = o.has("lightLeftTurn") ? Boolean.valueOf(o.optBoolean("lightLeftTurn"))
-                : (o.has("turnLeft") ? Boolean.valueOf(o.optBoolean("turnLeft")) : null);
-        Boolean turnRight = o.has("lightRightTurn") ? Boolean.valueOf(o.optBoolean("lightRightTurn"))
-                : (o.has("turnRight") ? Boolean.valueOf(o.optBoolean("turnRight")) : null);
+        Boolean turnLeft = optBoolOrNull(o, "lightLeftTurn");
+        if (turnLeft == null) turnLeft = optBoolOrNull(o, "turnLeft");
+        Boolean turnRight = optBoolOrNull(o, "lightRightTurn");
+        if (turnRight == null) turnRight = optBoolOrNull(o, "turnRight");
         return new DimThemeModel.ConditionSpec(
-                o.has("musicActive") ? o.optBoolean("musicActive") : null,
-                o.has("playing") ? o.optBoolean("playing") : null,
-                o.has("navigating") ? o.optBoolean("navigating") : null,
-                o.has("cruising") ? o.optBoolean("cruising") : null,
-                o.has("crossView") ? o.optBoolean("crossView") : null,
-                o.has("nightMode") ? o.optBoolean("nightMode") : null,
-                o.optString("gear", ""),
-                o.has("doorOpen") ? o.optBoolean("doorOpen") : null,
-                o.has("windowOpen") ? o.optBoolean("windowOpen") : null,
-                o.has("tireAlert") ? o.optBoolean("tireAlert") : null,
-                o.has("hasCamera") ? o.optBoolean("hasCamera") : null,
-                o.optString("driveMode", ""),
-                o.has("beltUnbuckled") ? o.optBoolean("beltUnbuckled") : null,
-                o.has("charging") ? o.optBoolean("charging") : null,
-                o.has("warnActive") ? o.optBoolean("warnActive") : null,
+                optBoolOrNull(o, "musicActive"),
+                optBoolOrNull(o, "playing"),
+                optBoolOrNull(o, "navigating"),
+                optBoolOrNull(o, "cruising"),
+                optBoolOrNull(o, "crossView"),
+                optBoolOrNull(o, "nightMode"),
+                optStr(o, "gear", ""),
+                optBoolOrNull(o, "doorOpen"),
+                optBoolOrNull(o, "windowOpen"),
+                optBoolOrNull(o, "tireAlert"),
+                optBoolOrNull(o, "hasCamera"),
+                optStr(o, "driveMode", ""),
+                optBoolOrNull(o, "beltUnbuckled"),
+                optBoolOrNull(o, "charging"),
+                optBoolOrNull(o, "warnActive"),
                 turnLeft,
                 turnRight,
-                o.has("hazard") ? o.optBoolean("hazard") : null,
-                o.has("lightHighBeam") ? o.optBoolean("lightHighBeam") : null,
-                o.has("lightLowBeam") ? o.optBoolean("lightLowBeam") : null,
-                o.has("lightPosition") ? o.optBoolean("lightPosition") : null,
-                o.has("lightFogFront") ? o.optBoolean("lightFogFront") : null,
-                o.has("lightFogRear") ? o.optBoolean("lightFogRear") : null,
-                o.has("autoHold") ? o.optBoolean("autoHold") : null,
-                o.has("escSport") ? o.optBoolean("escSport") : null,
-                o.has("hdc") ? o.optBoolean("hdc") : null,
-                o.has("seatHeatActive") ? o.optBoolean("seatHeatActive") : null,
-                o.has("seatVentActive") ? o.optBoolean("seatVentActive") : null,
-                o.has("steeringHeat") ? o.optBoolean("steeringHeat") : null,
-                o.has("sunroofOpen") ? o.optBoolean("sunroofOpen") : null,
-                o.has("speeding") ? o.optBoolean("speeding") : null,
-                o.has("wpcCharging") ? o.optBoolean("wpcCharging") : null,
-                o.has("handbrake") ? o.optBoolean("handbrake") : null,
-                o.has("allLocked") ? o.optBoolean("allLocked") : null,
-                o.has("engineRunning") ? o.optBoolean("engineRunning") : null,
-                o.has("phoneConnected") ? o.optBoolean("phoneConnected") : null);
+                optBoolOrNull(o, "hazard"),
+                optBoolOrNull(o, "lightHighBeam"),
+                optBoolOrNull(o, "lightLowBeam"),
+                optBoolOrNull(o, "lightPosition"),
+                optBoolOrNull(o, "lightFogFront"),
+                optBoolOrNull(o, "lightFogRear"),
+                optBoolOrNull(o, "autoHold"),
+                optBoolOrNull(o, "escSport"),
+                optBoolOrNull(o, "hdc"),
+                optBoolOrNull(o, "seatHeatActive"),
+                optBoolOrNull(o, "seatVentActive"),
+                optBoolOrNull(o, "steeringHeat"),
+                optBoolOrNull(o, "sunroofOpen"),
+                optBoolOrNull(o, "speeding"),
+                optBoolOrNull(o, "wpcCharging"),
+                optBoolOrNull(o, "handbrake"),
+                optBoolOrNull(o, "allLocked"),
+                optBoolOrNull(o, "engineRunning"),
+                optBoolOrNull(o, "phoneConnected"));
     }
 
     private static DimThemeModel.AdjustSpec parseAdjust(JSONObject o) {
         if (o == null) return null;
-        return new DimThemeModel.AdjustSpec(
-                o.has("x") ? o.optInt("x") : null,
-                o.has("y") ? o.optInt("y") : null,
-                o.has("w") ? o.optInt("w") : null,
-                o.has("h") ? o.optInt("h") : null,
-                o.has("alpha") ? (float) o.optDouble("alpha") : null);
+        Integer x = (o.has("x") && !o.isNull("x")) ? o.optInt("x") : null;
+        Integer y = (o.has("y") && !o.isNull("y")) ? o.optInt("y") : null;
+        Integer w = (o.has("w") && !o.isNull("w")) ? o.optInt("w") : null;
+        Integer h = (o.has("h") && !o.isNull("h")) ? o.optInt("h") : null;
+        Float alpha = null;
+        if (o.has("alpha") && !o.isNull("alpha")) {
+            double a = o.optDouble("alpha", Double.NaN);
+            if (Double.isFinite(a)) {
+                alpha = (float) Math.max(0.0, Math.min(1.0, a));
+            }
+        }
+        return new DimThemeModel.AdjustSpec(x, y, w, h, alpha);
     }
 
     private static int clamp(int v, int lo, int hi) {

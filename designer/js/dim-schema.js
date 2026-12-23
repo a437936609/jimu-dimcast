@@ -23,7 +23,7 @@ export const DIM_ID_RE = /^[A-Za-z0-9_-]{1,48}$/;
 export const DIM_LAYER_TYPES = [
   { type: "lyric", label: "歌词组件", desc: "支持 1–3 行、译文与卡拉 OK 进度", supportsDimcast13: true },
   { type: "clock", label: "时钟 / 日期", desc: "支持 SimpleDateFormat 与自定义字体", supportsDimcast13: true },
-  { type: "text", label: "动态文本", desc: "绑定 48+ 车机变量，缺信号自动清洗", supportsDimcast13: true },
+  { type: "text", label: "动态文本", desc: "绑定 135 个车机变量，缺信号自动清洗", supportsDimcast13: true },
   { type: "cover_art", label: "专辑封面", desc: "可设驻车旋转（行车安全停转）", supportsDimcast13: true },
   { type: "progress", label: "进度条", desc: "支持播放进度/油电量与阈值告警色", supportsDimcast13: true },
   { type: "vehicle_gauge", label: "车况弧表", desc: "270° 弧形仪表，支持阈值/条件变色", supportsDimcast13: true },
@@ -43,7 +43,6 @@ export const DRIVE_MODES = [
   "COMFORT",
   "SPORT",
   "SPORT+",
-  "XC",
   "SNOW",
   "OFFROAD",
   "PURE",
@@ -143,7 +142,7 @@ export const DIM_TOKENS = [
   { key: "vehicle.aqiIndoorLevel", label: "车内空气等级", group: "空调 AQI", sample: "优", numeric: false, powertrain: "all" },
   { key: "vehicle.hvacPower", label: "空调电源", group: "空调 AQI", sample: "开", numeric: false, powertrain: "all" },
   { key: "vehicle.hvacAuto", label: "空调 AUTO", group: "空调 AQI", sample: "AUTO", numeric: false, powertrain: "all" },
-  { key: "vehicle.hvacFan", label: "空调风量", group: "空调 AQI", sample: "3", numeric: true, min: 0, max: 7, unit: "档", powertrain: "all" },
+  { key: "vehicle.hvacFan", label: "空调风量", group: "空调 AQI", sample: "3", numeric: true, min: 0, max: 10, unit: "档", powertrain: "all" },
   { key: "vehicle.hvacCirc", label: "内外循环", group: "空调 AQI", sample: "内循环", numeric: false, powertrain: "all" },
   { key: "vehicle.hvacTempDriver", label: "主驾设定温", group: "空调 AQI", sample: "22", numeric: true, min: 15, max: 30, unit: "℃", powertrain: "all" },
   { key: "vehicle.hvacTempPass", label: "副驾设定温", group: "空调 AQI", sample: "23", numeric: true, min: 15, max: 30, unit: "℃", powertrain: "all" },
@@ -713,8 +712,8 @@ export function buildSimSnapshot(sim) {
     seatHeatPass: Number(sim.seatHeatPass ?? 0),
     seatVentDriver: Number(sim.seatVentDriver ?? 0),
     seatVentPass: Number(sim.seatVentPass ?? 0),
-    steeringHeat: Boolean(sim.steeringHeat),
-    steeringHeatLevel: Number(sim.steeringHeatLevel ?? (sim.steeringHeat ? 1 : 0)),
+    steeringHeat: Boolean(sim.steeringHeat || Number(sim.steeringHeatLevel || 0) > 0),
+    steeringHeatLevel: Number(sim.steeringHeatLevel || (sim.steeringHeat ? 1 : 0)),
     weatherPhenomena: String(sim.weatherPhenomena || ""),
     weatherHumidityPct: sim.weatherHumidityPct === undefined || sim.weatherHumidityPct === null ? NaN : Number(sim.weatherHumidityPct),
     weatherCode: String(sim.weatherCode || ""),
@@ -723,7 +722,12 @@ export function buildSimSnapshot(sim) {
     sunroofOpen: Boolean(sim.sunroofOpen),
     wpcState: Number(sim.wpcState ?? -1),
     speedLimit: Number(sim.speedLimit ?? 0),
-    speeding: Boolean(sim.speeding),
+    speeding: Boolean(
+      Number(sim.speedLimit ?? 0) > 0 &&
+        (sim.speeding ||
+          (Number.isFinite(Number(sim.speedKmh)) &&
+            Number(sim.speedKmh) > Number(sim.speedLimit ?? 0) + 2))
+    ),
     cellularSignal: Number(sim.cellularSignal ?? -1),
     phoneConnected: Boolean(sim.phoneConnected),
     phoneBatteryPct: Number(sim.phoneBatteryPct ?? -1),
@@ -778,7 +782,7 @@ export function toEnglishDriveMode(mode) {
     "电量保持": "SAVE",
     "节能混动": "ECO-HEV",
     "标准": "NORMAL",
-    "智能四驱": "eAWD",
+    "智能四驱": "EAWD",
     "极致节能": "ECO+",
     "赛道": "SPORT+",
     "自定义": "CUSTOM",
@@ -954,10 +958,10 @@ export function lookupToken(key, snap, now = new Date()) {
     case "vehicle.tempIndoor": return fmtTemp(snap.tempIndoor);
     case "vehicle.coolantTemp": return fmtInt(snap.coolantTemp);
     case "vehicle.handbrake": return snap.handbrake || "";
-    case "vehicle.tireFL": return fmtInt(snap.tireFL);
-    case "vehicle.tireFR": return fmtInt(snap.tireFR);
-    case "vehicle.tireRL": return fmtInt(snap.tireRL);
-    case "vehicle.tireRR": return fmtInt(snap.tireRR);
+    case "vehicle.tireFL": return Number.isFinite(snap.tireFL) ? fmtInt(snap.tireFL) : "--";
+    case "vehicle.tireFR": return Number.isFinite(snap.tireFR) ? fmtInt(snap.tireFR) : "--";
+    case "vehicle.tireRL": return Number.isFinite(snap.tireRL) ? fmtInt(snap.tireRL) : "--";
+    case "vehicle.tireRR": return Number.isFinite(snap.tireRR) ? fmtInt(snap.tireRR) : "--";
     case "vehicle.tireWarn": return fmtTireWarn(snap.tireWarnLevel);
     case "vehicle.doorOpen": return snap.doorOpen ? "true" : "false";
     case "vehicle.doorLabel": return snap.doorLabel || "";
@@ -975,7 +979,7 @@ export function lookupToken(key, snap, now = new Date()) {
     case "vehicle.aqiIndoorLevel": return fmtAqiLevel(snap.aqiIndoorLevel);
     case "vehicle.hvacPower": return snap.hvacPower || "";
     case "vehicle.hvacAuto": return snap.hvacAuto || "";
-    case "vehicle.hvacFan": return snap.hvacFan >= 0 ? String(snap.hvacFan) : "";
+    case "vehicle.hvacFan": return snap.hvacFan === 10 ? "AUTO" : (snap.hvacFan >= 0 ? String(snap.hvacFan) : "");
     case "vehicle.hvacCirc": return snap.hvacCirc || "";
     case "vehicle.hvacTempDriver": return fmtTemp(snap.hvacTempDriver);
     case "vehicle.hvacTempPass": return fmtTemp(snap.hvacTempPass);
@@ -1144,12 +1148,13 @@ export function cleanRenderedText(raw) {
   s = s.replace(/车内\s*℃/g, "");
   s = s.replace(/续航\s*km/gi, "");
   s = s.replace(/\s*\/\/\s*(?=\/\/)/g, " ");
-  s = s.replace(/([·\-|]\s*){2,}/g, "$1");
+  s = s.replace(/([·|]\s*){2,}/g, "$1");
+  s = s.replace(/(\s-\s*){2,}/g, " - ");
   s = s.trim();
   let changed = true;
   while (changed && s.length > 0) {
     changed = false;
-    for (const tok of ["//", "·", "-", "|", ","]) {
+    for (const tok of ["//", "·", "|", ","]) {
       if (s.startsWith(tok)) {
         s = s.slice(tok.length).trim();
         changed = true;
@@ -1158,6 +1163,15 @@ export function cleanRenderedText(raw) {
         s = s.slice(0, s.length - tok.length).trim();
         changed = true;
       }
+    }
+    // Preserve leading "-" for negative numbers ("-5℃") and missing marker ("--")
+    if (s.startsWith("-") && !s.startsWith("--") && (s.length === 1 || !/\d/.test(s[1]))) {
+      s = s.slice(1).trim();
+      changed = true;
+    }
+    if (s.endsWith("-") && !s.endsWith("--")) {
+      s = s.slice(0, s.length - 1).trim();
+      changed = true;
     }
   }
   return s.replace(/\s{2,}/g, " ").trim();
@@ -1178,11 +1192,19 @@ export function resolveThemeColor(model, raw, nightMode, driveModeLabel = "") {
   const key = str.slice(1);
   if (driveModeLabel && model?.driveModeTokens) {
     const dmKey = String(driveModeLabel).trim().toUpperCase();
-    const enKey = toEnglishDriveMode(dmKey);
+    const enKey = toEnglishDriveMode(dmKey).toUpperCase();
+    const lookupDm = (target) => {
+      if (!target) return null;
+      if (model.driveModeTokens[target]) return model.driveModeTokens[target];
+      for (const [mk, mv] of Object.entries(model.driveModeTokens)) {
+        if (String(mk).trim().toUpperCase() === target) return mv;
+      }
+      return null;
+    };
     const map =
-      model.driveModeTokens[dmKey] ||
-      (enKey ? model.driveModeTokens[enKey] : null) ||
-      (dmKey.endsWith("+") ? model.driveModeTokens[dmKey.slice(0, -1)] : null);
+      lookupDm(dmKey) ||
+      lookupDm(enKey) ||
+      (dmKey.endsWith("+") ? lookupDm(dmKey.slice(0, -1)) : null);
     if (map && map[key]) return map[key];
   }
   const primary = nightMode ? model?.tokens?.night : model?.tokens?.day;
@@ -1262,9 +1284,14 @@ function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
   return aw > 0 && ah > 0 && bw > 0 && bh > 0 && ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
+export function normalizeRelAssetPath(p) {
+  if (!p) return "";
+  return String(p).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+}
+
 function isSafeRelPath(p) {
   if (!p) return true;
-  const s = String(p).replace(/\\/g, "/");
+  const s = normalizeRelAssetPath(p);
   return !s.startsWith("/") && !s.includes(":") && !s.includes("..");
 }
 
@@ -1289,14 +1316,13 @@ const VALID_WHEN_KEYS = new Set([
   "driveMode",
 ]);
 const COLOR_HEX_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-const COLOR_RGBA_RE = /^rgba?\(\s*[\d.\s,%+\/]+\)$/i;
 
 function isValidColorOrToken(val, definedTokens) {
   if (!val) return true;
   const s = String(val).trim();
   if (!s) return true;
   if (s.startsWith("$")) return definedTokens.has(s.slice(1));
-  return COLOR_HEX_RE.test(s) || COLOR_RGBA_RE.test(s) || s === "transparent";
+  return COLOR_HEX_RE.test(s);
 }
 
 function collectDefinedTokens(model) {
@@ -1344,10 +1370,16 @@ export function validateDimTheme(model, assetsMap, geometry) {
 
   const hasAsset = (rel) => {
     if (!assetsMap) return false;
-    return assetsMap instanceof Map ? assetsMap.has(rel) : Boolean(assetsMap[rel]);
+    const norm = normalizeRelAssetPath(rel);
+    return assetsMap instanceof Map
+      ? assetsMap.has(rel) || assetsMap.has(norm)
+      : Boolean(assetsMap[rel] || assetsMap[norm]);
   };
   const assetSize = (rel) => {
-    const v = assetsMap instanceof Map ? assetsMap.get(rel) : assetsMap?.[rel];
+    const norm = normalizeRelAssetPath(rel);
+    const v = assetsMap instanceof Map
+      ? assetsMap.get(rel) ?? assetsMap.get(norm)
+      : assetsMap?.[rel] ?? assetsMap?.[norm];
     return v ? (v.byteLength ?? v.length ?? 0) : 0;
   };
   const assetKeys = assetsMap instanceof Map ? [...assetsMap.keys()] : Object.keys(assetsMap || {});
@@ -1366,6 +1398,12 @@ export function validateDimTheme(model, assetsMap, geometry) {
   }
 
   const bg = model.themeMode?.background || {};
+  for (const k of ["color", "topColor", "bottomColor", "accentGlow", "scrimColor"]) {
+    const cv = bg[k];
+    if (cv && !isValidColorOrToken(cv, definedTokens)) {
+      warnings.push(`background.${k} 色值或变量无效（车机端仅支持 #RGB/#RRGGBB/#AARRGGBB 与 $token）："${cv}"`);
+    }
+  }
   for (const k of ["daySrc", "nightSrc", "parkVideoSrc"]) {
     const val = bg[k];
     if (!val) continue;
@@ -1392,6 +1430,8 @@ export function validateDimTheme(model, assetsMap, geometry) {
     return "translucent";
   };
 
+  let totalThemeLayers = 0;
+  let totalOverlayLayers = 0;
   const checkLayers = (layers, modeName, depth = 0, originX = 0, originY = 0) => {
     if (depth > DIM_LIMITS.maxGroupDepth) {
       errors.push(`${modeName}: group 嵌套超过上限 ${DIM_LIMITS.maxGroupDepth} 层`);
@@ -1401,6 +1441,8 @@ export function validateDimTheme(model, assetsMap, geometry) {
       errors.push(`${modeName}.layers 必须是数组`);
       return;
     }
+    if (modeName.startsWith("themeMode")) totalThemeLayers += layers.length;
+    else totalOverlayLayers += layers.length;
     if (layers.length > DIM_LIMITS.maxLayers) {
       warnings.push(`${modeName}.layers 数量 ${layers.length} 超过引擎上限 ${DIM_LIMITS.maxLayers}`);
     }
@@ -1414,12 +1456,12 @@ export function validateDimTheme(model, assetsMap, geometry) {
         errors.push(`${modeName}/${lid}: 未知图层类型 "${l.type}"`);
       }
       if (l.hidden) {
-        warnings.push(`${modeName}/${lid}: 已设置 hidden=true（dimcast ≥1.5.6 生效，旧版引擎仍会绘制）`);
+        warnings.push(`${modeName}/${lid}: 已设置 hidden=true（dimcast ≥1.5.8 生效，旧版引擎仍会绘制）`);
       }
-      if (l.type === "image") {
+      if (l.type === "image" || (l.type === "map" && l.src)) {
         if (!l.src) warnings.push(`${modeName}/${lid}: 贴图未上传 src（导出后不会显示）`);
-        else if (!isSafeRelPath(l.src)) errors.push(`${modeName}/${lid}: 贴图路径不安全 "${l.src}"`);
-        else if (!hasAsset(l.src)) errors.push(`${modeName}/${lid}: 缺少引用的贴图资源 "${l.src}"`);
+        else if (!isSafeRelPath(l.src)) errors.push(`${modeName}/${lid}: 资源路径不安全 "${l.src}"`);
+        else if (!hasAsset(l.src)) errors.push(`${modeName}/${lid}: 缺少引用的资源 "${l.src}"`);
       }
       if (typeof l.bind === "string" && l.bind.includes("{{")) {
         tplRe.lastIndex = 0;
@@ -1460,7 +1502,8 @@ export function validateDimTheme(model, assetsMap, geometry) {
       const absX = originX + Number(l.x || 0);
       const absY = originY + Number(l.y || 0);
       const lw = Number(l.w || 0), lh = Number(l.h || 0);
-      if (!l.hidden && l.type !== "svg_path" && l.type !== "group") {
+      const isPaintedGroup = l.type === "group" && (Boolean(l.background) || (Boolean(l.borderColor) && Number(l.borderWidth || 0) > 0));
+      if (!l.hidden && l.type !== "svg_path" && (l.type !== "group" || isPaintedGroup)) {
         if (absX < 0 || absY < 0 || absX + lw > CANVAS_W || absY + lh > CANVAS_H) {
           warnings.push(`${modeName}/${lid}: 超出 1920×720 逻辑画布 (${absX},${absY},${lw}×${lh})`);
         }
@@ -1483,15 +1526,25 @@ export function validateDimTheme(model, assetsMap, geometry) {
 
   checkLayers(model.themeMode?.layers || [], "themeMode");
   checkLayers(model.mapOverlayMode?.layers || [], "mapOverlayMode");
+  if (totalThemeLayers > DIM_LIMITS.maxLayers) {
+    warnings.push(`themeMode 递归图层总数 ${totalThemeLayers} 超过单层上限 ${DIM_LIMITS.maxLayers}`);
+  }
+  if (totalOverlayLayers > DIM_LIMITS.maxLayers) {
+    warnings.push(`mapOverlayMode 递归图层总数 ${totalOverlayLayers} 超过单层上限 ${DIM_LIMITS.maxLayers}`);
+  }
 
   const vp = model.mapOverlayMode?.viewport;
   if (vp && typeof vp === "object") {
     const vx = Number(vp.x ?? 0), vy = Number(vp.y ?? 0), vw = Number(vp.w ?? 0), vh = Number(vp.h ?? 0);
-    if (vx < 0 || vy < 0 || vx + vw > CANVAS_W || vy + vh > CANVAS_H) {
-      warnings.push(`mapOverlayMode.viewport 超出 1920×720 画布范围 (${vx},${vy},${vw}×${vh})`);
-    }
-    if (vw <= 0 || vh <= 0) {
-      errors.push(`mapOverlayMode.viewport 宽高必须大于 0 (${vw}×${vh})`);
+    if (![vx, vy, vw, vh].every(Number.isFinite)) {
+      errors.push(`mapOverlayMode.viewport 坐标或宽高包含非数值`);
+    } else {
+      if (vx < 0 || vy < 0 || vx + vw > CANVAS_W || vy + vh > CANVAS_H) {
+        warnings.push(`mapOverlayMode.viewport 超出 1920×720 画布范围 (${vx},${vy},${vw}×${vh})`);
+      }
+      if (vw <= 0 || vh <= 0) {
+        errors.push(`mapOverlayMode.viewport 宽高必须大于 0 (${vw}×${vh})`);
+      }
     }
   }
 

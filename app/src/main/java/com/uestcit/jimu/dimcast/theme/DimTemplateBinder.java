@@ -173,15 +173,16 @@ public final class DimTemplateBinder {
         s = s.replaceAll("(^|[·\\-/|]\\s*)档(\\s*($|[·\\-/|]))", "$1$3");
         s = s.replaceAll("车外\\s*℃", "");
         s = s.replaceAll("车内\\s*℃", "");
-        s = s.replaceAll("续航\\s*km", "");
+        s = s.replaceAll("(?i)续航\\s*km", "");
         // Collapse repeated middle separators and whitespace
         s = s.replaceAll("\\s*//\\s*(?=//)", " ");
-        s = s.replaceAll("([·\\-|]\\s*){2,}", "$1");
+        s = s.replaceAll("([·|]\\s*){2,}", "$1");
+        s = s.replaceAll("(\\s-(?!\\d)\\s*){2,}", " - ");
         s = s.trim();
         boolean changed = true;
         while (changed && !s.isEmpty()) {
             changed = false;
-            for (String tok : new String[]{"//", "·", "-", "|", ","}) {
+            for (String tok : new String[]{"//", "·", "|", "/", ","}) {
                 if (s.startsWith(tok)) {
                     s = s.substring(tok.length()).trim();
                     changed = true;
@@ -190,6 +191,15 @@ public final class DimTemplateBinder {
                     s = s.substring(0, s.length() - tok.length()).trim();
                     changed = true;
                 }
+            }
+            // Strip leading "-" ONLY when it acts as a separator (not negative number like "-5℃" or missing "--")
+            if (s.startsWith("-") && !s.startsWith("--") && (s.length() == 1 || !Character.isDigit(s.charAt(1)))) {
+                s = s.substring(1).trim();
+                changed = true;
+            }
+            if (s.endsWith("-") && !s.endsWith("--")) {
+                s = s.substring(0, s.length() - 1).trim();
+                changed = true;
             }
         }
         return s.replaceAll("\\s{2,}", " ").trim();
@@ -300,10 +310,13 @@ public final class DimTemplateBinder {
                 return snap.seatVentDriver;
             case "vehicle.seatVentPass":
                 return snap.seatVentPass;
+            case "vehicle.steeringHeatLevel":
+                return snap.steeringHeatLevel;
             case "vehicle.sunroof":
+            case "vehicle.sunroofPos":
                 return validOr(snap.sunroofPos, fallback);
             case "vehicle.speedLimit":
-                return validOr(snap.speedLimit, fallback);
+                return snap.speedLimit > 0 ? snap.speedLimit : fallback;
             case "vehicle.cellularSignal":
             case "system.cellularSignal":
                 return snap.cellularSignal >= 0 ? snap.cellularSignal : fallback;
@@ -355,6 +368,7 @@ public final class DimTemplateBinder {
             case "lyric.prev": return snap.lyricPrev;
             case "lyric.next": return snap.lyricNext;
             case "lyric.trans": return snap.lyricTrans;
+            case "lyric.progressPct": return String.valueOf(Math.round(Math.max(0f, Math.min(100f, snap.lyricLineProgress * 100f))));
             case "navi.roadName": return snap.naviRoadName;
             case "navi.curRoadName": return snap.naviCurRoadName;
             case "navi.nextTurnDistM": return snap.naviNextTurnDistM > 0 ? String.valueOf(snap.naviNextTurnDistM) : "";
@@ -395,7 +409,7 @@ public final class DimTemplateBinder {
             case "vehicle.aqiIndoorLevel": return formatAqiLevel(snap.aqiIndoorLevel);
             case "vehicle.hvacPower": return snap.hvacPower;
             case "vehicle.hvacAuto": return snap.hvacAuto;
-            case "vehicle.hvacFan": return snap.hvacFan >= 0 ? String.valueOf(snap.hvacFan) : "";
+            case "vehicle.hvacFan": return snap.hvacFan == 10 ? "AUTO" : (snap.hvacFan >= 0 ? String.valueOf(snap.hvacFan) : "");
             case "vehicle.hvacCirc": return snap.hvacCirc;
             case "vehicle.hvacTempDriver": return formatTemp(snap.hvacTempDriver);
             case "vehicle.hvacTempPass": return formatTemp(snap.hvacTempPass);
@@ -481,7 +495,7 @@ public final class DimTemplateBinder {
                     case 3: return "异物报警";
                     default: return "";
                 }
-            case "vehicle.speedLimit": return formatInt(snap.speedLimit);
+            case "vehicle.speedLimit": return snap.speedLimit > 0 ? String.valueOf(snap.speedLimit) : "";
             case "vehicle.speeding": return snap.speeding ? "true" : "false";
             case "vehicle.cellularSignal":
             case "system.cellularSignal": return snap.cellularSignal >= 0 ? String.valueOf(snap.cellularSignal) : "";

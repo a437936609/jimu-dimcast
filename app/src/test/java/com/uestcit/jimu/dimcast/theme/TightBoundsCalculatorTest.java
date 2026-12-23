@@ -72,4 +72,18 @@ public class TightBoundsCalculatorTest {
         assertEquals(208, b.w); // 200+8
         assertEquals(48, b.h);  // 40+8
     }
+
+    @Test
+    public void compute_includesPaintedGroupBackgroundBox() {
+        DimThemeModel.LayerSpec paintedGroup = new DimThemeModel.LayerSpec(
+                "pgrp", "group", 100, 50, 400, 120, 12f,
+                "", "", "#CC000000", "#FFFFFF", 2f, "", 0f, 1f, 20f, "left", "", "", "", "",
+                1, false, false, 0f, 100f, "", null, null, Collections.emptyList());
+        TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
+                Collections.singletonList(paintedGroup), snap(true, "hello", false, 0, 0), 1920, 720, 4);
+        assertEquals(94, b.x);  // 100 - (4+2)
+        assertEquals(44, b.y);  // 50 - 6
+        assertEquals(412, b.w); // 400 + 12
+        assertEquals(132, b.h); // 120 + 12
+    }
 }

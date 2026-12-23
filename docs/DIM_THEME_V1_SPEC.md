@@ -1,6 +1,6 @@
 # `dim-theme/v1` 开放式仪表主题开发者规范
 
-适用于领克 820A（`dcy11_a1`，Android 9 SDK 28，`Display 1` HDMI `1920×720`）积木仪表投屏引擎（`com.uestcit.jimu.dimcast ≥ 1.5.6`，向后兼容 `1.3.0+`）。
+适用于领克 820A（`dcy11_a1`，Android 9 SDK 28，`Display 1` HDMI `1920×720`）积木仪表投屏引擎（`com.uestcit.jimu.dimcast ≥ 1.5.9`，向后兼容 `1.3.0+`）。
 
 ## 1. 双格式封装结构
 
@@ -25,7 +25,7 @@
 - 中央推荐主视区：约 `x: 480..1440, y: 290..595`。
 - 离线校验：
   ```bash
-  python tools/verify-dim-theme.py path/to/theme.dimtheme
+  python scripts/verify-dim-theme.py path/to/theme.dimtheme
   ```
 
 ## 3. 顶层 Schema（含 `1.3.0` 可选增强字段）
@@ -102,15 +102,16 @@
 - **时间**：`time.hhmm`、`time.date`
 - **导航 TBT（`ecarx.naviservice ≥ vc1147`）**：`navi.roadName`、`navi.curRoadName`、`navi.nextTurnDistM`*、`navi.nextTurnDistLabel`、`navi.remainDistM`*、`navi.remainDistLabel`、`navi.remainTimeSec`*、`navi.etaLabel`、`navi.turnId`、`navi.cameraDistM`*、`navi.cameraSpeed`*、`navi.sapaName`、`navi.sapaDistM`*、`navi.laneCount`
 - **动力 / 车况（820A AdaptAPI）**：`vehicle.speed`*、`vehicle.gear`、`vehicle.driveMode`、`vehicle.driveModeLabel`、`vehicle.rpm`*、`vehicle.fuelPct`*、`vehicle.evPct`*、`vehicle.rangeKm`*、`vehicle.odometerKm`*、`vehicle.tempAmbient`*、`vehicle.tempIndoor`*、`vehicle.coolantTemp`*、`vehicle.handbrake`
-- **胎压 / 车身 / 车窗门锁**：`vehicle.tireFL`*、`vehicle.tireFR`*、`vehicle.tireRL`*、`vehicle.tireRR`*、`vehicle.tireWarn`、`vehicle.doorOpen`、`vehicle.doorLabel`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.winFL`*、`vehicle.winFR`*、`vehicle.winRL`*、`vehicle.winRR`*、`vehicle.windowOpen`、`vehicle.windowLabel`
-- **空调 / 空气质量（AQI / PM2.5 / CO₂）**：`vehicle.aqiAmbient`*、`vehicle.aqiIndoor`*、`vehicle.aqiAmbientLevel`、`vehicle.aqiIndoorLevel`、`vehicle.pm25Ambient`*、`vehicle.pm25Indoor`*、`vehicle.co2Indoor`*、`vehicle.rain`*、`vehicle.hvacPower`、`vehicle.hvacAuto`、`vehicle.hvacFan`*、`vehicle.hvacCirc`、`vehicle.hvacTempDriver`*、`vehicle.hvacTempPass`*
-- **能耗 / 行程 / 油温（`ITripData` + VHAL）**：`vehicle.rangeFuelKm`*、`vehicle.rangeEvKm`*、`vehicle.avgFuel`*、`vehicle.avgEle`*、`vehicle.avgFeedback`*、`vehicle.tripFuel`*、`vehicle.tripEle`*、`vehicle.tripDistKm`*、`vehicle.tripDistDayKm`*、`vehicle.tripElePct`*、`vehicle.oilTemp`*（VHAL `ENGINE_OIL_TEMP 0x11600304`，**独立于水温**）、`vehicle.chargeRate`*（VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`）、`vehicle.chargeConnected`
-- **动态 / 安全警示（`ISensor` 扩展）**：`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.engineState`、`vehicle.ignitionState`、`vehicle.oilLevel`、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.warnFuelLow`、`vehicle.warnEvLow`、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnActive`
-- **车灯 / 底盘 / 舒适 / TSR / 网联（Phase 6 实车拓展）**：
+- **胎压 / 车身 / 车窗门锁**：`vehicle.tireFL`*、`vehicle.tireFR`*、`vehicle.tireRL`*、`vehicle.tireRR`*（缺失/超期统一输出 `"--"`）、`vehicle.tireWarn`、`vehicle.doorOpen`、`vehicle.doorLabel`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.winFL`*、`vehicle.winFR`*、`vehicle.winRL`*、`vehicle.winRR`*、`vehicle.windowOpen`、`vehicle.windowLabel`
+- **空调 / 空气质量（AQI / PM2.5 / CO₂）**：`vehicle.aqiAmbient`*、`vehicle.aqiIndoor`*、`vehicle.aqiAmbientLevel`、`vehicle.aqiIndoorLevel`、`vehicle.pm25Ambient`*、`vehicle.pm25Indoor`*、`vehicle.co2Indoor`*、`vehicle.rain`*、`vehicle.hvacPower`、`vehicle.hvacAuto`、`vehicle.hvacFan`*（`0..9`，`10=AUTO`）、`vehicle.hvacCirc`、`vehicle.hvacTempDriver`*、`vehicle.hvacTempPass`*
+- **能耗 / 行程 / 油温（`ITripData` + VHAL）**：`vehicle.rangeFuelKm`*、`vehicle.rangeEvKm`*、`vehicle.avgFuel`*、`vehicle.avgEle`*、`vehicle.avgFeedback`*、`vehicle.tripFuel`*、`vehicle.tripEle`*、`vehicle.tripDistKm`*、`vehicle.tripDistDayKm`*、`vehicle.tripElePct`*、`vehicle.tripDistEleKm`*、`vehicle.tripDistFuelKm`*、`vehicle.tripDurationSec`*（当前按秒原样输出，待实车确认 ms/s）、`vehicle.oilTemp`*（VHAL `ENGINE_OIL_TEMP 0x11600304`，**独立于水温**）、`vehicle.chargeRate`*（VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`）、`vehicle.chargeConnected`
+- **动态 / 安全警示（`ISensor` 扩展）**：`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.engineState`、`vehicle.ignitionState`、`vehicle.oilLevel`、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.passengerOccupied`、`vehicle.beltRow2Left`、`vehicle.beltRow2Center`、`vehicle.beltRow2Right`、`vehicle.beltUnbuckled`、`vehicle.warnFuelLow`、`vehicle.warnEvLow`、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnSteeringFault`、`vehicle.warnTransmissionFault`、`vehicle.warnActive`
+- **车灯 / 底盘 / 舒适 / TSR / 网联 / 天气（Phase 6 实车拓展）**：
   - **车灯与双闪**：`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`
-  - **底盘辅助与限速**：`vehicle.autoHold`、`vehicle.escMode`、`vehicle.hdc`、`vehicle.speedLimit`*、`vehicle.speeding`
-  - **舒适与车身电气**：`vehicle.seatHeatDriver`*、`vehicle.seatHeatPass`*、`vehicle.seatVentDriver`*、`vehicle.seatVentPass`*、`vehicle.steeringHeat`、`vehicle.sunroofPos`*、`vehicle.sunroofOpen`、`vehicle.wpcState`
-  - **网联与手机互联**：`vehicle.cellularSignal`*、`vehicle.phoneConnected`、`vehicle.phoneBatteryPct`*
+  - **底盘辅助与限速**：`vehicle.autoHold`、`vehicle.escMode`、`vehicle.hdc`、`vehicle.speedLimit`*（`0` 视作无信号输出 `""` / fallback）、`vehicle.speeding`
+  - **舒适与车身电气**：`vehicle.seatHeatDriver`*、`vehicle.seatHeatPass`*、`vehicle.seatVentDriver`*、`vehicle.seatVentPass`*、`vehicle.steeringHeat`、`vehicle.steeringHeatLevel`*（`0..3`，`4=AUTO`）、`vehicle.sunroofPos`*（兼容别名 `vehicle.sunroof`）、`vehicle.sunroofOpen`、`vehicle.wpcState`
+  - **网联与手机互联**：`vehicle.cellularSignal`*、`vehicle.phoneConnected`、`vehicle.phoneBatteryPct`*（兼容别名 `system.cellularSignal`、`system.phoneConnected`、`system.phoneBatteryPct`）
+  - **原车天气（`com.ecarx.smartcloud`）**：`weather.phenomena`、`weather.humidity`*、`weather.code`、`weather.city`
 - 带 `*` 号的字段同时支持作为 `progress` / `vehicle_gauge` 的 `valueBind`。
 
 ## 6. 条件渲染（`when` / `warnWhen`）与路口放大图避让（`adjustWhen`）
@@ -157,10 +158,10 @@
 "adjustWhen": { "crossView": { "x": 510, "w": 750, "alpha": 0.9 } }
 ```
 
-- `gear` 与 `driveMode` 支持逗号分隔多选（如 `"D,1,2,3"` / `"SPORT,SPORT+,POWER"`）。
+- `gear` 与 `driveMode` 支持逗号分隔多选（如 `"D,1,2,3"` / `"SPORT,SPORT+,POWER"`）；`turnLeft`/`turnRight` 为 `lightLeftTurn`/`lightRightTurn` 兼容别名。
 
 ## 7. 安全硬门禁（主题 JSON 不可绕过）
 
 - `parkVideoSrc` 静音循环视频采用 **fail-closed** 策略：仅在 `effectiveMode == THEME && gear == "P" && 0 <= speed <= 0.5 km/h` 且速度与档位时间戳新鲜（≤ `3.5s`）时允许运行；速度未知（`NaN`）、信号陈旧、档位未知/离 P 或车速 > 0.5 km/h 立即停止并释放 `MediaPlayer`。
 - `cover_art` 旋转与 `spectrum` 频谱动画同样在行车/非 P 档下自动停转或静帧。
-- 夜间模式下自动叠加系统压暗系数（`nightDimFactor`，默认 `0.58`，用户可在设置端 `30%..100%` 微调）。
+- 夜间模式下自动叠加系统亮度系数（`nightDimFactor`，默认 `0.58`，用户可在设置端 `0%..100%` 微调，其中 `100%` 为不压暗、`0%` 为最大压暗）。

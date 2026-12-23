@@ -50,17 +50,17 @@ public final class DimSignalMapper {
     public static final int WARN_LEVEL_1 = 3145730;
     public static final int WARN_LEVEL_2 = 3145731;
 
-    // Verified IWpc constants (com.ecarx.xui.adaptapi.car.vehicle.IWpc)
+    // Verified IWpc constants (com.ecarx.xui.adaptapi.car.vehicle.IWpc: 637665537..637665545)
     public static final int WPC_OFF = 0;
-    public static final int WPC_NO_DEVICE = 0x26010101;
-    public static final int WPC_STANDBY = 0x26010102;
-    public static final int WPC_CHARGING = 0x26010103;
-    public static final int WPC_FULLY_CHARGED = 0x26010104;
-    public static final int WPC_ERROR = 0x26010105;
-    public static final int WPC_OVERHEAT = 0x26010106;
-    public static final int WPC_OVERPOWER = 0x26010107;
-    public static final int WPC_FOD = 0x26010108;
-    public static final int WPC_PEPS_INTERRUPT = 0x26010109;
+    public static final int WPC_NO_DEVICE = 0x26020101;
+    public static final int WPC_STANDBY = 0x26020102;
+    public static final int WPC_CHARGING = 0x26020103;
+    public static final int WPC_FULLY_CHARGED = 0x26020104;
+    public static final int WPC_ERROR = 0x26020105;
+    public static final int WPC_OVERHEAT = 0x26020106;
+    public static final int WPC_OVERPOWER = 0x26020107;
+    public static final int WPC_FOD = 0x26020108;
+    public static final int WPC_PEPS_INTERRUPT = 0x26020109;
     public static final int WPC_UNKNOWN = 255;
 
     // Verified IHvac constants (com.ecarx.xui.adaptapi.car.hvac.IHvac)
@@ -172,7 +172,7 @@ public final class DimSignalMapper {
             case 0x22010101: return "ECO";
             case 0x22010102: return "COMFORT";
             case 0x22010103: return "SPORT";
-            case 0x22010104: return "XC";
+            case 0x22010104: return "OFFROAD";
             case 0x22010105: return "HDC";
             case 0x22010106: return "PURE";
             case 0x22010107: return "HYBRID";
@@ -222,12 +222,22 @@ public final class DimSignalMapper {
         }
     }
 
+    // ICarFunction common sentinel values (com.ecarx.xui.adaptapi.car.base.ICarFunction)
+    public static final int COMMON_VALUE_DEFAULT = 2;
+    public static final int COMMON_VALUE_ERROR = 253;
+    public static final int COMMON_VALUE_NONE = 254;
+    public static final int COMMON_VALUE_UNKNOWN = 255;
+
+    public static boolean isCarFuncSentinel(int raw) {
+        return raw < 0 || raw == COMMON_VALUE_ERROR || raw == COMMON_VALUE_NONE || raw == COMMON_VALUE_UNKNOWN;
+    }
+
     /**
      * Maps {@code IHvac.HVAC_FUNC_SEAT_HEATING} / {@code HVAC_FUNC_SEAT_VENTILATION}:
      * {@code 0=off, 1..3=level, 4=AUTO}.
      */
     public static int mapSeatLevel(int raw) {
-        if (raw <= 0) return 0;
+        if (raw <= 0 || isCarFuncSentinel(raw) || raw == COMMON_VALUE_DEFAULT) return 0;
         if (raw == SEAT_HEATING_LEVEL_AUTO || raw == SEAT_VENT_LEVEL_AUTO) return 4;
         if (raw == SEAT_HEATING_LEVEL_1 || raw == SEAT_VENT_LEVEL_1) return 1;
         if (raw == SEAT_HEATING_LEVEL_2 || raw == SEAT_VENT_LEVEL_2) return 2;
@@ -243,20 +253,21 @@ public final class DimSignalMapper {
      * {@code 0=off, 1=low, 2=mid, 3=high, 4=AUTO}.
      */
     public static int mapSteeringHeatLevel(int raw) {
-        if (raw <= STEERING_HEAT_OFF) return 0;
+        if (raw <= STEERING_HEAT_OFF || isCarFuncSentinel(raw)) return 0;
         if (raw == STEERING_HEAT_AUTO) return 4;
         if (raw == STEERING_HEAT_LOW) return 1;
         if (raw == STEERING_HEAT_MID) return 2;
         if (raw == STEERING_HEAT_HIGH) return 3;
-        if (raw <= 3) return raw;
+        if (raw == 1 || raw == 3) return raw;
+        if (raw == COMMON_VALUE_DEFAULT) return 0;
         int lowNibble = raw & 0x0F;
         if (lowNibble == 0x0F) return 4;
-        return (lowNibble >= 1 && lowNibble <= 3) ? lowNibble : 1;
+        return (lowNibble >= 1 && lowNibble <= 3) ? lowNibble : 0;
     }
 
     /** Maps {@code IVehicle.SETTING_FUNC_ESC_SPORT_MODE} to "正常" / "运动" / "关闭" / "". */
     public static String mapEscMode(int raw) {
-        if (raw < 0) return "";
+        if (isCarFuncSentinel(raw)) return "";
         if (raw == 0) return "正常";
         int low = raw & 0x0F;
         if (raw == 1 || low == 1) return "运动";
@@ -265,16 +276,26 @@ public final class DimSignalMapper {
     }
 
     public static boolean isLightActive(int raw) {
-        if (raw <= 0) return false;
-        if (raw == 1 || raw == 2) return true;
+        if (raw <= 0 || isCarFuncSentinel(raw) || raw == COMMON_VALUE_DEFAULT) return false;
+        if (raw == 1) return true;
         int low = raw & 0x0F;
         return low == 1 || low == 2;
     }
 
     public static boolean isSettingEnabled(int raw) {
-        if (raw <= 0) return false;
+        if (raw <= 0 || isCarFuncSentinel(raw) || raw == COMMON_VALUE_DEFAULT) return false;
         if (raw == 1) return true;
         return (raw & 0x0F) != 0;
+    }
+
+    /**
+     * Maps {@code ISensorEvent.AQI_LEVEL_*} ({@code 2106113..2106118}) to normalized {@code 1..6}
+     * levels ({@code 0} when unknown).
+     */
+    public static int mapAqiLevel(int raw) {
+        if (raw >= 1 && raw <= 6) return raw;
+        if (raw >= 2106113 && raw <= 2106118) return raw - 2106112;
+        return 0;
     }
 
     public static String mapEngineState(int code) {
@@ -318,24 +339,58 @@ public final class DimSignalMapper {
         return code == 1 || code == WARN_ON || code == WARN_LEVEL_1 || code == WARN_LEVEL_2;
     }
 
+    /**
+     * Wire-aware protobuf reader for field 4, wire type 0 (varint tag byte {@code 0x20}).
+     * Skips earlier fields strictly according to protobuf wire types so stray {@code 0x20} bytes
+     * inside payloads/lengths cannot trigger false matches.
+     */
     public static Integer readPbTag20(Object raw) {
         byte[] bytes = toBytes(raw);
         if (bytes == null || bytes.length < 2) return null;
-        for (int i = 0; i < bytes.length - 1; i++) {
-            if ((bytes[i] & 0xFF) != 0x20) continue;
-            long v = 0;
-            int shift = 0;
-            for (int j = i + 1; j < bytes.length; j++) {
-                int b = bytes[j] & 0xFF;
-                v |= (long) (b & 0x7F) << shift;
-                if ((b & 0x80) == 0) {
-                    if (v > Integer.MAX_VALUE) return null;
-                    return (int) v;
-                }
-                shift += 7;
-                if (shift > 28) return null;
+        int pos = 0;
+        while (pos < bytes.length) {
+            long[] tagRes = readVarint(bytes, pos);
+            if (tagRes == null) return null;
+            long tag = tagRes[0];
+            pos = (int) tagRes[1];
+            int wireType = (int) (tag & 0x07L);
+            if (tag == 0x20L) {
+                long[] valRes = readVarint(bytes, pos);
+                if (valRes == null || valRes[0] < 0L || valRes[0] > Integer.MAX_VALUE) return null;
+                return (int) valRes[0];
             }
-            return null;
+            if (wireType == 0) { // varint
+                long[] skip = readVarint(bytes, pos);
+                if (skip == null) return null;
+                pos = (int) skip[1];
+            } else if (wireType == 1) { // 64-bit
+                pos += 8;
+            } else if (wireType == 2) { // length-delimited
+                long[] lenRes = readVarint(bytes, pos);
+                if (lenRes == null || lenRes[0] < 0L || lenRes[0] > bytes.length - (int) lenRes[1]) return null;
+                pos = (int) lenRes[1] + (int) lenRes[0];
+            } else if (wireType == 5) { // 32-bit
+                pos += 4;
+            } else {
+                return null;
+            }
+            if (pos > bytes.length) return null;
+        }
+        return null;
+    }
+
+    private static long[] readVarint(byte[] bytes, int start) {
+        long v = 0L;
+        int shift = 0;
+        for (int i = start; i < bytes.length; i++) {
+            int b = bytes[i] & 0xFF;
+            if (shift == 63 && (b & 0x7F) > 1) return null;
+            v |= (long) (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                return new long[]{v, i + 1};
+            }
+            shift += 7;
+            if (shift > 63) return null;
         }
         return null;
     }

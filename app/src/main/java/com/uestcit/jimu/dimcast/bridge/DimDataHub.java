@@ -22,33 +22,51 @@ public final class DimDataHub {
 
     /** Scoped writer passed to {@link #applyBatch(Consumer)}; only valid during the callback. */
     public final class BatchWriter {
+        boolean active = true;
         boolean changed;
         boolean naviChanged;
 
         public void setNightMode(boolean night) {
+            if (!active) return;
             if (nightMode != night) { nightMode = night; changed = true; }
         }
 
         public void setVehicleSignals(float speedVal, String gearVal, String dm, String dmLabel, long elapsedMs) {
-            if (numChanged(speedKmh, speedVal, 0.5f)
+            setVehicleSignals(speedVal, gearVal, dm, dmLabel, elapsedMs, elapsedMs);
+        }
+
+        public void setVehicleSignals(float speedVal, String gearVal, String dm, String dmLabel,
+                                      long speedTsElapsedMs, long gearTsElapsedMs) {
+            if (!active) return;
+            float normSpeed = Float.isFinite(speedVal) ? Math.max(0f, speedVal) : Float.NaN;
+            boolean nextSpeeding = speedLimit > 0 && Float.isFinite(normSpeed)
+                    && (normSpeed > (speedLimit + 2.0f) || (speeding && normSpeed > speedLimit));
+            if (numChanged(speedKmh, normSpeed, 0.5f)
+                    || speeding != nextSpeeding
                     || !safe(gearVal).equals(gear)
                     || !safe(dm).equals(driveMode)
                     || !safe(dmLabel).equals(driveModeLabel)) {
                 changed = true;
             }
-            speedKmh = Float.isFinite(speedVal) ? Math.max(0f, speedVal) : Float.NaN;
-            if (Float.isFinite(speedKmh)) {
-                speedTimestampElapsedMs = elapsedMs;
+            speedKmh = normSpeed;
+            speeding = nextSpeeding;
+            if (Float.isFinite(speedKmh) && speedTsElapsedMs > 0L) {
+                speedTimestampElapsedMs = speedTsElapsedMs;
+            } else if (!Float.isFinite(speedKmh)) {
+                speedTimestampElapsedMs = 0L;
             }
             gear = safe(gearVal);
-            if (!gear.isEmpty()) {
-                gearTimestampElapsedMs = elapsedMs;
+            if (!gear.isEmpty() && gearTsElapsedMs > 0L) {
+                gearTimestampElapsedMs = gearTsElapsedMs;
+            } else if (gear.isEmpty()) {
+                gearTimestampElapsedMs = 0L;
             }
             driveMode = safe(dm);
             driveModeLabel = safe(dmLabel);
         }
 
         public void setFastDynamics(float rpmVal, float accP, float brkP, float stAng, float accM) {
+            if (!active) return;
             if (numChanged(rpm, rpmVal, 25f)
                     || numChanged(acceleratorPct, accP, 1f)
                     || numChanged(brakePct, brkP, 1f)
@@ -241,11 +259,15 @@ public final class DimDataHub {
         }
 
         public void setAdasAndConnectivity(int lim, boolean spd, int cell, boolean pConn, int pBat) {
-            if (speedLimit != lim || speeding != spd || cellularSignal != cell
+            if (!active) return;
+            int normLim = Math.max(0, lim);
+            boolean nextSpeeding = normLim > 0 && Float.isFinite(speedKmh)
+                    && (speedKmh > (normLim + 2.0f) || ((speeding || spd) && speedKmh > normLim));
+            if (speedLimit != normLim || speeding != nextSpeeding || cellularSignal != cell
                     || phoneConnected != pConn || phoneBatteryPct != pBat) {
                 changed = true;
             }
-            speedLimit = Math.max(0, lim); speeding = spd;
+            speedLimit = normLim; speeding = nextSpeeding;
             cellularSignal = cell; phoneConnected = pConn; phoneBatteryPct = pBat;
         }
 
@@ -470,7 +492,11 @@ public final class DimDataHub {
         boolean naviChanged;
         synchronized (lock) {
             BatchWriter w = new BatchWriter();
-            updater.accept(w);
+            try {
+                updater.accept(w);
+            } finally {
+                w.active = false;
+            }
             changed = w.changed;
             naviChanged = w.naviChanged;
         }
@@ -491,15 +517,22 @@ public final class DimDataHub {
         notifyListeners(false);
     }
 
+    public boolean isMediaActivelyPlaying() {
+        synchronized (lock) { return playing || protoPlaying; }
+    }
+
     public void updateMediaSession(
             String pkg, String title, String artist, String album,
             long durationMs, boolean playing, long positionMs, float speed,
             Bitmap art, boolean artChanged, String optionalLyric) {
+        String cTitle = capStr(title, 200);
+        String cArtist = capStr(artist, 200);
+        String cAlbum = capStr(album, 200);
         synchronized (lock) {
-            this.sourcePkg = safe(pkg);
-            this.title = safe(title);
-            this.artist = safe(artist);
-            this.album = safe(album);
+            this.sourcePkg = capStr(pkg, 128);
+            this.title = cTitle;
+            this.artist = cArtist;
+            this.album = cAlbum;
             this.durationMs = Math.max(0L, durationMs);
             this.playing = playing;
             this.basePositionMs = Math.max(0L, positionMs);
@@ -510,7 +543,7 @@ public final class DimDataHub {
                 this.coverVersion++;
             }
             if (optionalLyric != null) {
-                this.genericLyric = optionalLyric.trim();
+                this.genericLyric = capStr(optionalLyric.trim(), 256);
                 this.genericLyricPkg = this.sourcePkg;
             }
         }
@@ -531,12 +564,25 @@ public final class DimDataHub {
     }
 
     public void updateGenericLyric(String pkg, String lyricLine) {
-        String clean = safe(lyricLine).trim();
+        String clean = capStr(safe(lyricLine).trim(), 256);
         boolean changed;
         synchronized (lock) {
             changed = !clean.equals(genericLyric) || !safe(pkg).equals(genericLyricPkg);
             genericLyric = clean;
-            genericLyricPkg = safe(pkg);
+            genericLyricPkg = capStr(safe(pkg), 128);
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void clearGenericLyricIfPkg(String pkg) {
+        String cleanPkg = safe(pkg);
+        if (cleanPkg.isEmpty()) return;
+        boolean changed = false;
+        synchronized (lock) {
+            if (cleanPkg.equals(genericLyricPkg) && !genericLyric.isEmpty()) {
+                genericLyric = "";
+                changed = true;
+            }
         }
         if (changed) notifyListeners(false);
     }
@@ -683,8 +729,11 @@ public final class DimDataHub {
         long now = SystemClock.elapsedRealtime();
         boolean changed;
         synchronized (lock) {
-            changed = numChanged(this.speedKmh, speedVal, 0.5f);
-            this.speedKmh = Math.max(0f, speedVal);
+            float norm = Math.max(0f, speedVal);
+            boolean nextSpeeding = speedLimit > 0 && (norm > (speedLimit + 2.0f) || (speeding && norm > speedLimit));
+            changed = numChanged(this.speedKmh, norm, 0.5f) || speeding != nextSpeeding;
+            this.speedKmh = norm;
+            this.speeding = nextSpeeding;
             this.speedTimestampElapsedMs = now;
         }
         if (changed) notifyListeners(false);
@@ -799,7 +848,7 @@ public final class DimDataHub {
     public boolean needsFastTick() {
         synchronized (lock) {
             long now = SystemClock.elapsedRealtime();
-            boolean protoActive = protoPlaying && doc != null && (now - protoLastUpdateElapsedMs) < 300_000L;
+            boolean protoActive = protoPlaying && (now - protoLastUpdateElapsedMs) < 300_000L;
             return protoActive || playing;
         }
     }
@@ -902,13 +951,47 @@ public final class DimDataHub {
             o.put("wpcState", s.wpcState);
             o.put("escMode", s.escMode);
             o.put("steeringHeatLevel", s.steeringHeatLevel);
+            o.put("seatHeatDriver", s.seatHeatDriver);
+            o.put("seatHeatPass", s.seatHeatPass);
+            o.put("seatVentDriver", s.seatVentDriver);
+            o.put("seatVentPass", s.seatVentPass);
             o.put("speedLimit", s.speedLimit);
             o.put("speeding", s.speeding);
             o.put("cellularSignal", s.cellularSignal);
             o.put("phoneConnected", s.phoneConnected);
             o.put("phoneBatteryPct", s.phoneBatteryPct);
+            o.put("tireFL", Float.isFinite(s.tireFLKpa) ? s.tireFLKpa : JSONObject.NULL);
+            o.put("tireFR", Float.isFinite(s.tireFRKpa) ? s.tireFRKpa : JSONObject.NULL);
+            o.put("tireRL", Float.isFinite(s.tireRLKpa) ? s.tireRLKpa : JSONObject.NULL);
+            o.put("tireRR", Float.isFinite(s.tireRRKpa) ? s.tireRRKpa : JSONObject.NULL);
+            o.put("tireWarnLevel", s.tireWarnLevel);
+            o.put("doorOpen", s.doorOpen);
+            o.put("doorLabel", s.doorLabel);
+            o.put("windowOpen", s.windowOpen);
+            o.put("windowLabel", s.windowLabel);
+            o.put("allLocked", s.allLocked);
+            o.put("lockLabel", s.lockLabel);
+            o.put("hvacPower", s.hvacPower);
+            o.put("hvacAuto", s.hvacAuto);
+            o.put("hvacFan", s.hvacFan);
+            o.put("hvacCirc", s.hvacCirc);
+            o.put("hvacTempDriver", Float.isFinite(s.hvacTempDriver) ? s.hvacTempDriver : JSONObject.NULL);
+            o.put("hvacTempPass", Float.isFinite(s.hvacTempPass) ? s.hvacTempPass : JSONObject.NULL);
+            o.put("beltDriver", s.beltDriver);
+            o.put("beltPassenger", s.beltPassenger);
+            o.put("passengerOccupied", s.passengerOccupied);
+            o.put("beltUnbuckled", s.beltUnbuckled);
+            o.put("warnActive", s.warnActive);
+            o.put("tripDistKm", Float.isFinite(s.tripDistKm) ? s.tripDistKm : JSONObject.NULL);
+            o.put("tripDistEleKm", Float.isFinite(s.tripDistEleKm) ? s.tripDistEleKm : JSONObject.NULL);
+            o.put("tripDistFuelKm", Float.isFinite(s.tripDistFuelKm) ? s.tripDistFuelKm : JSONObject.NULL);
+            o.put("tripDurationSec", s.tripDurationSec);
+            o.put("naviRoadName", s.naviRoadName);
+            o.put("naviCameraSpeed", s.naviCameraSpeed);
+            o.put("naviRemainDistM", s.naviRemainDistM);
             o.put("weatherPhenomena", s.weatherPhenomena);
             o.put("weatherHumidityPct", Float.isFinite(s.weatherHumidityPct) ? s.weatherHumidityPct : JSONObject.NULL);
+            o.put("weatherCity", s.weatherCity);
             o.put("digest", DimVehicleObserver.getLastLoggedDigest());
             return o.toString();
         } catch (Throwable ignored) {
@@ -927,5 +1010,10 @@ public final class DimDataHub {
 
     private static String safe(String s) {
         return s == null ? "" : s;
+    }
+
+    private static String capStr(String s, int maxLen) {
+        String v = safe(s);
+        return v.length() > maxLen ? v.substring(0, maxLen) : v;
     }
 }
