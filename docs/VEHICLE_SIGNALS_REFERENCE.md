@@ -55,12 +55,12 @@ flowchart TD
 | 信号名称 | 模板 Token / 绑定 Key | 数值 Bind | 底层来源与常量定义 | 采样模式与频率 | 单位换算 / 映射逻辑 |
 |---|---|---|---|---|---|
 | **车速** | `{{vehicle.speed}}` | `vehicle.speed` | AdaptAPI `SENSOR_CAR_SPEED (0x100100)`<br>兜底: VHAL `PERF_VEHICLE_SPEED (0x11600207)` | `ISensor` `RATE_UI` + VHAL 10Hz + 250ms 兜底 | 底层均为 `m/s`，**乘以 3.6** 转为 `km/h`；无信号为 `NaN`（驻车视频 fail-closed） |
-| **档位** | `{{vehicle.gear}}` | - | VHAL `GEAR_SELECTION (0x11400400)`<br>VHAL `CURRENT_GEAR (0x11400401)`<br>兜底: AdaptAPI `SENSOR_GEAR (0x200200)` | **On-Change** + 250ms 兜底 | VHAL 码值映射：`1→N, 2→R, 4→P, 8→D, 16→1, 32→2, 64→3` 等；超过 3.5s 未更新视作陈旧 |
-| **发动机转速** | `{{vehicle.rpm}}` | `vehicle.rpm` | AdaptAPI `SENSOR_RPM (0x100900)`<br>兜底: VHAL `ENGINE_RPM (0x11600305)` | `ISensor` `RATE_NORMAL` + VHAL 10Hz + 250ms/1000ms 兜底 | 范围 `0 ~ 15000` RPM，缓存 2s TTL |
+| **档位** | `{{vehicle.gear}}` | - | VHAL `GEAR_SELECTION (0x11400400)`<br>VHAL `CURRENT_GEAR (0x11400401)`<br>兜底: AdaptAPI `SENSOR_GEAR (0x200200)` | **On-Change** + 250ms 兜底 | VHAL 须同时满足 `status == 0` 且 `timestamp > 0`（DCY11-753 上为 `mTimestamp=0` 假桩值 `4=P`，已过滤显示 `--`；`SensorImpl` 无实现） |
+| **发动机转速** | `{{vehicle.rpm}}` | `vehicle.rpm` | AdaptAPI `SENSOR_RPM (0x100900)`<br>兜底: VHAL `ENGINE_RPM (0x11600305)` | `ISensor` `RATE_NORMAL` + VHAL 10Hz + 250ms/1000ms 兜底 | VHAL 须 `timestamp > 0`（DCY11-753 上为 `mTimestamp=0` 假桩值 `0.0`，已过滤显示 `--`；`SensorImpl` 无实现） |
 | **驾驶模式** | `{{vehicle.driveMode}}` | - | AdaptAPI `ICarFunction` 功能号 `0x22010100` | `IFunctionValueWatcher` + 250ms/1000ms 兜底 | 归一化英文模式码（如 `OFFROAD`/`SPORT`/`ECO`/`eAWD`；未知值回退原始十进制字符串） |
 | **驾驶模式名称** | `{{vehicle.driveModeLabel}}` | - | 同上 | 同上 | `0x22010101→经济`, `..02→舒适`, `..03→运动`, `..04/13→越野 (OFFROAD)`, `..06→纯电`, `..07→混动`, `..08→性能`, `..09→雪地`, `..12→智能四驱 (eAWD)` 等 |
 | **总里程** | `{{vehicle.odometerKm}}` | `vehicle.odometerKm` | AdaptAPI `SENSOR_ODOMETER (0x100700)`<br>兜底: VHAL `PERF_ODOMETER (0x11600204)` | 慢周期兜底 (5000ms) | 单位 `km`，范围 `0 ~ 2,000,000` |
-| **电子手刹** | `{{vehicle.handbrake}}` | - | AdaptAPI `SENSOR_HANDBRAKE (0x200300)`<br>兜底: VHAL `PARKING_BRAKE_ON (0x11200402)` | VHAL **On-Change** + 5000ms 兜底 | AdaptAPI：`0x200301→拉起`, `0x200302→松开`；VHAL：`1→拉起`, `0→松开` |
+| **电子手刹** | `{{vehicle.handbrake}}` | - | AdaptAPI `SENSOR_HANDBRAKE (0x200300)`<br>兜底: VHAL `PARKING_BRAKE_ON (0x11200402)` | VHAL **On-Change** + 5000ms 兜底 | VHAL 须 `timestamp > 0`（DCY11-753 上 `0x11200402` 为 `mTimestamp=0` 假桩值 `true`，已过滤防假 `HB:拉起`） |
 
 ### 2.2 能源与能耗（Fuel, EV, Battery & Trip）
 
@@ -74,14 +74,14 @@ flowchart TD
 | **平均油耗** | `{{vehicle.avgFuel}}` | `vehicle.avgFuel` | `ITripData.IAvgEnergyInfo.getAvgFuelConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `L/100km` |
 | **平均电耗** | `{{vehicle.avgEle}}` | `vehicle.avgEle` | `ITripData.IAvgEnergyInfo.getAvgEleConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `kWh/100km` |
 | **能量回收** | `{{vehicle.avgFeedback}}` | `vehicle.avgFeedback` | `ITripData.IAvgEnergyInfo.getAvgEnergyFeedback()` | `ITripListener` + 5000ms 兜底 | 单位 `kWh` |
-| **小计油耗** | `{{vehicle.tripFuel}}` | `vehicle.tripFuel` | `ITripData.IDrivingInfo.getTripFuelConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `L/100km` |
-| **小计电耗** | `{{vehicle.tripEle}}` | `vehicle.tripEle` | `ITripData.IDrivingInfo.getTripEleConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `kWh/100km` |
-| **小计里程** | `{{vehicle.tripDistKm}}` | `vehicle.tripDistKm` | `ITripData.IDrivingInfo.getTripDistance()` | `ITripListener` + 5000ms 兜底 | 单位 `km` |
-| **当日里程** | `{{vehicle.tripDistDayKm}}` | `vehicle.tripDistDayKm` | `ITripData.IDrivingInfo.getTripDistanceInCurrentDay()` | `ITripListener` + 5000ms 兜底 | 单位 `km` |
+| **小计油耗** | `{{vehicle.tripFuel}}` | `vehicle.tripFuel` | `ITripData.IDrivingInfo.getTripFuelConsumption()` | `ITripListener` + 5000ms 兜底 | **已核验**：单位为本次**总升数 `L`**（`avg * km / 100`），非 `L/100km` |
+| **小计电耗** | `{{vehicle.tripEle}}` | `vehicle.tripEle` | `ITripData.IDrivingInfo.getTripEleConsumption()` | `ITripListener` + 5000ms 兜底 | **已核验**：单位为本次**总 `kWh`**（`avg * km / 100`），非 `kWh/100km` |
+| **小计里程** | `{{vehicle.tripDistKm}}` | `vehicle.tripDistKm` | `ITripData.IDrivingInfo.getTripDistance()` | `ITripListener` + 5000ms 兜底 | **已核验**：底层返回**米**（`TsOdometerTripMeter2 * 1000`），引擎 `/ 1000f` 转为 `km` |
+| **当日里程** | `{{vehicle.tripDistDayKm}}` | `vehicle.tripDistDayKm` | `ITripData.IDrivingInfo.getTripDistanceInCurrentDay()` | `ITripListener` + 5000ms 兜底 | 单位 `km`（DCY11-753 OEM 构造函数写死 `0`） |
 | **纯电比例** | `{{vehicle.tripElePct}}` | `vehicle.tripElePct` | `ITripData.IDrivingInfo.getEleDrivingPercentage()` | `ITripListener` + 5000ms 兜底 | 单位 `%` |
-| **纯电/燃油行程** | `{{vehicle.tripDistEleKm}}` / `{{vehicle.tripDistFuelKm}}` | 同左 | `getTripDistanceByEle()` / `getTripDistanceByFuel()` | `ITripListener` + 5000ms 兜底 | 单位 `km` |
-| **本次行驶时长** | `{{vehicle.tripDurationSec}}` | `vehicle.tripDurationSec` | `ITripData.IDrivingInfo.getTripDuration()` | `ITripListener` + 5000ms 兜底 | 当前保留原始值按秒 `s` 输出（已移除 172.8s 启发式断崖，待 820A 实车确认 ms/s 后统一换算） |
-| **机油温度** | `{{vehicle.oilTemp}}` | `vehicle.oilTemp` | VHAL `ENGINE_OIL_TEMP (0x11600304)` | 慢周期 (5000ms) | 单位 `°C`。**独立于水温**的纯正机油温度 |
+| **纯电/燃油行程** | `{{vehicle.tripDistEleKm}}` / `{{vehicle.tripDistFuelKm}}` | 同左 | `getTripDistanceByEle()` / `getTripDistanceByFuel()` | `ITripListener` + 5000ms 兜底 | 单位 `km`（DCY11-753 OEM 构造函数写死 `0, 0`） |
+| **本次行驶时长** | `{{vehicle.tripDurationSec}}` | `vehicle.tripDurationSec` | `ITripData.IDrivingInfo.getTripDuration()` | `ITripListener` + 5000ms 兜底 | **已核验**：底层返回**毫秒**（`((h*60+m)*60)*1000L`），引擎 `/ 1000L` 转为秒 `s` |
+| **机油温度** | `{{vehicle.oilTemp}}` | `vehicle.oilTemp` | VHAL `ENGINE_OIL_TEMP (0x11600304)` | 慢周期 (5000ms) | 单位 `°C`；须 `timestamp > 0`（DCY11-753 上为 `mTimestamp=0` 假桩值 `101.0`，已过滤显示 `--`） |
 | **充电功率** | `{{vehicle.chargeRate}}` | `vehicle.chargeRate` | VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`（动态探测） | 慢周期 (5000ms) | 单位 `kW` |
 | **充电枪状态** | `{{vehicle.chargeConnected}}` | - | VHAL `EV_CHARGE_PORT_CONNECTED`（动态探测） | 慢周期 (5000ms) | `true→已连接`, `false→未连接` |
 
@@ -131,7 +131,7 @@ flowchart TD
 | 信号名称 | 模板 Token / 绑定 Key | 数值 Bind | 底层来源与常量定义 | 采样模式与频率 | 单位换算 / 映射逻辑 |
 |---|---|---|---|---|---|
 | **发动机状态** | `{{vehicle.engineState}}` | - | AdaptAPI `SENSOR_ENGINE_STATE (0x201600)` | 慢周期 (5000ms) | `"熄火"` / `"起动中"` / `"停机中"` / `"运行"` / `"故障"` |
-| **点火状态** | `{{vehicle.ignitionState}}` | - | AdaptAPI `SENSOR_IGNITION_STATE (0x200100)` | 慢周期 (5000ms) | `"锁车"` / `"OFF"` / `"ACC"` / `"ON"` / `"START"` / `"行驶"` |
+| **点火状态** | `{{vehicle.ignitionState}}` | - | AdaptAPI `SENSOR_IGNITION_STATE (0x200100)` | 慢周期 (5000ms) | `"锁车"` / `"OFF"` / `"ACC"` / `"ON"` / `"START"` / `"行驶"`（DCY11 实测：`USAGE_MODE_STATUS=13 DRIVING` 在车辆就绪静止挂 P 时亦为 `13`） |
 | **机油油位** | `{{vehicle.oilLevel}}` | - | AdaptAPI `SENSOR_ENGINE_OIL_LEVEL (0x200400)` | 慢周期 (5000ms) | `"正常"` / `"偏低"` / `"过低"` / `"过高"` |
 | **安全带状态** | `{{vehicle.beltDriver}}`<br>`{{vehicle.beltPassenger}}`<br>`{{vehicle.beltRow2Left/Right/Center}}` | - | AdaptAPI `SENSOR_SAFE_BELT_DRIVER (0x201200)` / `PASSENGER (0x201300)` / `ROW2_LEFT (0x201800)` / `ROW2_RIGHT (0x201900)` / `ROW2_CENTER (0x201A00)` | 慢周期 (5000ms) | `"已系"` / `"未系"` |
 | **副驾乘员占位** | `{{vehicle.passengerOccupied}}` | - | AdaptAPI `SENSOR_SEAT_OCC_PASSENGER (0x203400)` | 慢周期 (5000ms) | `true` / `false` |
@@ -161,7 +161,7 @@ flowchart TD
 
 | 信号名称 | 模板 Token / 绑定 Key | 数值 Bind | 底层来源与常量定义 | 采样模式与频率 | 单位换算 / 映射逻辑 |
 |---|---|---|---|---|---|
-| **自动驻车 AutoHold** | `{{vehicle.autoHold}}` | - | AdaptAPI `SETTING_FUNC_AUTO_HOLD (537265152)` | `IFunctionValueWatcher` + 2000ms 兜底 | 仅接受 `0..2`；返回 `"保持"` / `"待命"` / `"关"` |
+| **自动驻车 AutoHold** | `{{vehicle.autoHold}}` | - | AdaptAPI `SETTING_FUNC_AUTO_HOLD (537265152)` | `IFunctionValueWatcher` + 2000ms 兜底 | 仅接受 `0..2`；无源/哨兵值返回 `-1`（`""` / UI 显示 `--`），有效值返回 `"保持"` / `"待命"` / `"关"` |
 | **ESC 运动模式** | `{{vehicle.escMode}}` | - | AdaptAPI `SETTING_FUNC_ESC_SPORT_MODE (537002752)` | `IFunctionValueWatcher` + 2000ms 兜底 | 过滤哨兵值 `253/254/255`；返回 `"正常"` / `"运动"` / `"关闭"` |
 | **陡坡缓降 HDC** | `{{vehicle.hdc}}` | - | AdaptAPI `SETTING_FUNC_HDC_SWITCH (537265408)` | `IFunctionValueWatcher` + 2000ms 兜底 | `true` 为陡坡缓降开启 |
 | **限速标志 TSR** | `{{vehicle.speedLimit}}` | `vehicle.speedLimit` | AdaptAPI `SETTING_FUNC_SPEED_LIMITATION (537067776)` (`getCustomizeFunctionValue` / `[20..200]`)<br>兜底: 高德电子眼限速 `naviCameraSpeed` | 中周期 (2000ms) | `0` 视作无信号（输出 `""` / fallback）；过滤开关值 `1` |

@@ -169,10 +169,12 @@ public final class DimTemplateBinder {
     static String cleanRenderedText(String raw) {
         if (raw == null) return "";
         String s = raw.trim();
-        // Remove orphaned unit fragments left by empty tokens (e.g. "· 档 ·", "车外 ℃")
+        // Remove orphaned unit/label fragments left by empty tokens (e.g. "· 档 ·", "车外 ℃", "HOLD:", "HB:", "油温 ℃")
         s = s.replaceAll("(^|[·\\-/|]\\s*)档(\\s*($|[·\\-/|]))", "$1$3");
         s = s.replaceAll("车外\\s*℃", "");
         s = s.replaceAll("车内\\s*℃", "");
+        s = s.replaceAll("(?:机油|油温|水温)\\s*℃", "");
+        s = s.replaceAll("(?i)(^|[·\\-/|]\\s*)(?:HOLD|HB):\\s*(?=$|[·\\-/|])", "$1");
         s = s.replaceAll("(?i)续航\\s*km", "");
         // Collapse repeated middle separators and whitespace
         s = s.replaceAll("\\s*//\\s*(?=//)", " ");
@@ -428,7 +430,7 @@ public final class DimTemplateBinder {
             case "vehicle.avgFeedback": return formatDecimal1(snap.avgFeedback);
             case "vehicle.tripFuel": return formatDecimal1(snap.tripFuel);
             case "vehicle.tripEle": return formatDecimal1(snap.tripEle);
-            case "vehicle.tripDistKm": return formatInt(snap.tripDistKm);
+            case "vehicle.tripDistKm": return formatTemp(snap.tripDistKm);
             case "vehicle.tripDistDayKm": return formatInt(snap.tripDistDayKm);
             case "vehicle.tripElePct": return formatInt(snap.tripElePct);
             case "vehicle.oilTemp": return formatTemp(snap.oilTempC);
@@ -462,7 +464,7 @@ public final class DimTemplateBinder {
             case "vehicle.lightPosition": return snap.lightPosition ? "true" : "false";
             case "vehicle.lightFogFront": return snap.lightFogFront ? "true" : "false";
             case "vehicle.lightFogRear": return snap.lightFogRear ? "true" : "false";
-            case "vehicle.autoHold": return snap.autoHold == 2 ? "保持" : (snap.autoHold == 1 ? "待命" : "关");
+            case "vehicle.autoHold": return snap.autoHold == 2 ? "保持" : (snap.autoHold == 1 ? "待命" : (snap.autoHold == 0 ? "关" : ""));
             case "vehicle.escMode": return snap.escMode;
             case "vehicle.hdc": return snap.hdc ? "true" : "false";
             case "vehicle.seatHeatDriver": return snap.seatHeatDriver == 4 ? "AUTO" : (snap.seatHeatDriver > 0 ? String.valueOf(snap.seatHeatDriver) : "0");

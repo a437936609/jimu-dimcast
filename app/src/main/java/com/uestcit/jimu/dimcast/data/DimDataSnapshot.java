@@ -98,14 +98,14 @@ public final class DimDataSnapshot {
     public final float avgFuel;         // L/100km (ITripData.IAvgEnergyInfo)
     public final float avgEle;          // kWh/100km (ITripData.IAvgEnergyInfo)
     public final float avgFeedback;     // Energy regeneration (ITripData.IAvgEnergyInfo)
-    public final float tripFuel;        // Trip fuel consumption (ITripData.IDrivingInfo)
-    public final float tripEle;         // Trip ele consumption (ITripData.IDrivingInfo)
-    public final float tripDistKm;      // Trip distance km
-    public final float tripDistDayKm;   // Distance today km
+    public final float tripFuel;        // Total trip fuel L (ITripData.IDrivingInfo; avg * distKm / 100)
+    public final float tripEle;         // Total trip ele kWh (ITripData.IDrivingInfo; avg * distKm / 100)
+    public final float tripDistKm;      // Trip distance km (converted from meters)
+    public final float tripDistDayKm;   // Distance today km (0 on DCY11-753 OEM impl)
     public final float tripElePct;      // Pure EV driving percentage 0..100
-    public final float tripDistEleKm;   // Trip distance by EV (getTripDistanceByEle)
-    public final float tripDistFuelKm;  // Trip distance by fuel (getTripDistanceByFuel)
-    public final long tripDurationSec;  // Trip duration seconds (getTripDuration)
+    public final float tripDistEleKm;   // Trip distance by EV km (0 on DCY11-753 OEM impl)
+    public final float tripDistFuelKm;  // Trip distance by fuel km (0 on DCY11-753 OEM impl)
+    public final long tripDurationSec;  // Trip duration seconds (converted from ms)
     public final float oilTempC;        // Engine oil temp ℃ (VHAL ENGINE_OIL_TEMP 0x11600304)
     public final float chargeRate;      // EV instantaneous charge rate (VHAL)
     public final boolean chargeConnected;
@@ -145,8 +145,9 @@ public final class DimDataSnapshot {
     public final boolean lightPosition;
     public final boolean lightFogFront;
     public final boolean lightFogRear;
+    public final boolean lightsAvailable;
 
-    public final int autoHold;          // 0=关, 1=待命, 2=保持
+    public final int autoHold;          // -1=未知/无源, 0=关, 1=待命, 2=保持
     public final String escMode;        // "正常" | "运动" | "关闭" | ""
     public final boolean hdc;
 
@@ -312,6 +313,7 @@ public final class DimDataSnapshot {
         this.lightPosition = b.lightPosition;
         this.lightFogFront = b.lightFogFront;
         this.lightFogRear = b.lightFogRear;
+        this.lightsAvailable = b.lightsAvailable;
         this.autoHold = b.autoHold;
         this.escMode = safe(b.escMode);
         this.hdc = b.hdc;
@@ -537,7 +539,8 @@ public final class DimDataSnapshot {
         public boolean beltUnbuckled, warnFuelLow, warnEvLow, warnOilPressure, warnCoolantHigh, warnTransTempHigh;
         public boolean warnSteeringFault, warnTransmissionFault;
         public boolean lightLeftTurn, lightRightTurn, hazard, lightHighBeam, lightLowBeam, lightPosition, lightFogFront, lightFogRear;
-        public int autoHold;
+        public boolean lightsAvailable;
+        public int autoHold = -1;
         public String escMode = "";
         public boolean hdc;
         public int seatHeatDriver, seatHeatPass, seatVentDriver, seatVentPass;
@@ -666,9 +669,15 @@ public final class DimDataSnapshot {
 
         public Builder lights(boolean lTurn, boolean rTurn, boolean haz, boolean hi, boolean lo,
                               boolean pos, boolean fFog, boolean rFog) {
+            return lights(lTurn, rTurn, haz, hi, lo, pos, fFog, rFog, true);
+        }
+
+        public Builder lights(boolean lTurn, boolean rTurn, boolean haz, boolean hi, boolean lo,
+                              boolean pos, boolean fFog, boolean rFog, boolean available) {
             this.lightLeftTurn = lTurn; this.lightRightTurn = rTurn; this.hazard = haz;
             this.lightHighBeam = hi; this.lightLowBeam = lo; this.lightPosition = pos;
             this.lightFogFront = fFog; this.lightFogRear = rFog;
+            this.lightsAvailable = available;
             return this;
         }
 

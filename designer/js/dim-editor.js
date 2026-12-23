@@ -26,18 +26,19 @@ import {
   isAmbientAnimationAllowed,
   isParkVideoAllowed,
   validateDimTheme,
-} from "./dim-schema.js?v=td202612r4";
+} from "./dim-schema.js?v=td202612r6";
 import {
   DIM_WIDGET_BLOCKS,
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
-} from "./dim-presets.js?v=td202612r4";
+  getShowcasePresetMeta,
+} from "./dim-presets.js?v=td202612r6";
 import {
   renderDimPreviewPngBytes,
   renderDimToCanvas,
-} from "./dim-preview-renderer.js?v=td202612r4";
-import { buildXtzBlob } from "./xtz-export.js?v=td202612r4";
+} from "./dim-preview-renderer.js?v=td202612r6";
+import { buildXtzBlob } from "./xtz-export.js?v=td202612r6";
 
 function escAttr(val) {
   return String(val ?? "")
@@ -910,7 +911,7 @@ export function initDimEditor(opts = {}) {
           <label class="dim-ed-check"><input type="checkbox" id="simHdc" ${sim.hdc ? "checked" : ""}/>HDC</label>
           <label class="dim-ed-check"><input type="checkbox" id="simSteerHeat" ${sim.steeringHeat ? "checked" : ""}/>盘热</label>
           <label class="dim-ed-check"><input type="checkbox" id="simSpeeding" ${sim.speeding ? "checked" : ""}/>超速</label>
-          <div class="dim-ed-field"><label>AutoHold</label><select id="simAutoHold"><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
+          <div class="dim-ed-field"><label>AutoHold</label><select id="simAutoHold"><option value="-1" ${sim.autoHold===-1?"selected":""}>未知/无源</option><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
           <div class="dim-ed-field"><label>ESC</label><select id="simEsc"><option value="正常" ${sim.escMode==="正常"?"selected":""}>正常</option><option value="运动" ${sim.escMode==="运动"?"selected":""}>运动</option><option value="关闭" ${sim.escMode==="关闭"?"selected":""}>关闭</option></select></div>
           <div class="dim-ed-field"><label>WPC</label><select id="simWpc"><option value="-1" ${sim.wpcState===-1?"selected":""}>未探测</option><option value="0" ${sim.wpcState===0?"selected":""}>待机</option><option value="1" ${sim.wpcState===1?"selected":""}>充电中</option><option value="2" ${sim.wpcState===2?"selected":""}>充满</option><option value="3" ${sim.wpcState===3?"selected":""}>异物警</option></select></div>
           <div class="dim-ed-field"><label>TSR限速</label><input type="number" id="simSpeedLim" min="0" max="150" value="${escAttr(sim.speedLimit??0)}"/></div>
@@ -2028,7 +2029,7 @@ export function initDimEditor(opts = {}) {
     notifyDirty();
   });
 
-  ui.preset?.addEventListener("change", () => {
+  ui.preset?.addEventListener("change", async () => {
     const nextKey = ui.preset.value;
     if (assets.size > 0 && !confirm("切换预设将替换当前图层布局，并清空已上传的仪表底图/贴图/视频。确认继续？（可通过撤销恢复 JSON）")) {
       ui.preset.value = currentPresetKey;
@@ -2040,6 +2041,38 @@ export function initDimEditor(opts = {}) {
     assets.clear();
     for (const u of assetUrls.values()) URL.revokeObjectURL(u);
     assetUrls.clear();
+    const meta = getShowcasePresetMeta(nextKey);
+    if (meta && Array.isArray(meta.assets) && meta.assets.length > 0) {
+      setStatus(`正在载入「${model.name}」素材（${meta.assets.length} 项）…`);
+      let loaded = 0;
+      const missing = [];
+      await Promise.all(meta.assets.map(async (rel) => {
+        try {
+          const fname = rel.replace(/^assets\//, "");
+          const url = new URL(`../assets/dim-presets/${fname}`, import.meta.url).href;
+          const resp = await fetch(url);
+          if (!resp.ok) { missing.push(fname); return; }
+          assets.set(rel, new Uint8Array(await resp.arrayBuffer()));
+          refreshAssetUrl(rel);
+          loaded += 1;
+        } catch {
+          missing.push(rel);
+        }
+      }));
+      if (meta.simDefaults) {
+        Object.assign(sim, { ...createDefaultSimState(), ...meta.simDefaults, showMask: sim.showMask, showDetailRegions: sim.showDetailRegions, showTightBounds: sim.showTightBounds, showGrid: sim.showGrid, nightMode: Boolean(meta.simDefaults.nightMode) });
+      }
+      selectedPath = [0];
+      renderAll();
+      notifyDirty();
+      setStatus(
+        missing.length
+          ? `已切换预设：${model.name}（载入 ${loaded} 项，缺失：${missing.join(", ")}）`
+          : `已切换预设：${model.name}（已载入 ${loaded} 项素材/字体/视频）`,
+        missing.length ? "warn" : undefined,
+      );
+      return;
+    }
     selectedPath = [0];
     renderAll();
     notifyDirty();

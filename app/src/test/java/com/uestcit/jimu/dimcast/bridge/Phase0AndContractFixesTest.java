@@ -277,4 +277,46 @@ public class Phase0AndContractFixesTest {
         assertEquals("12", DimTemplateBinder.bind("{{vehicle.tripDistEleKm}}", matchSnap));
         assertEquals("", DimTemplateBinder.bind("{{vehicle.speed}}", DimDataSnapshot.builder().build()));
     }
+
+    public static final class FakeCpVal {
+        private final int status;
+        private final long ts;
+        FakeCpVal(int status, long ts) { this.status = status; this.ts = ts; }
+        public int getStatus() { return status; }
+        public long getTimestamp() { return ts; }
+    }
+
+    @Test
+    public void testVhalTimestampGuardTripUnitsAndUnknownDefaults() {
+        assertFalse(DimVehicleObserver.isFreshVhalPropertyValue(null));
+        assertFalse(DimVehicleObserver.isFreshVhalPropertyValue(new FakeCpVal(1, 1000L)));
+        assertFalse(DimVehicleObserver.isFreshVhalPropertyValue(new FakeCpVal(0, 0L)));
+        assertFalse(DimVehicleObserver.isFreshVhalPropertyValue(new FakeCpVal(0, -5L)));
+        assertTrue(DimVehicleObserver.isFreshVhalPropertyValue(new FakeCpVal(0, 26402950717L)));
+
+        assertEquals(2.3f, DimVehicleObserver.convertTripDistanceMetersToKm(2300f), 0.001f);
+        assertTrue(Float.isNaN(DimVehicleObserver.convertTripDistanceMetersToKm(-1f)));
+        assertTrue(Float.isNaN(DimVehicleObserver.convertTripDistanceMetersToKm(Float.NaN)));
+        assertEquals(2040L, DimVehicleObserver.convertTripDurationMsToSec(2040000L));
+        assertEquals(-1L, DimVehicleObserver.convertTripDurationMsToSec(-1L));
+
+        DimDataSnapshot dcy11 = DimDataSnapshot.builder()
+                .vehicle(false, 0f, "", "COMFORT", "舒适")
+                .powerTrip(430f, Float.NaN, 11.0f, Float.NaN, Float.NaN, 0.3f, Float.NaN, 2.3f, 0f, 0f,
+                        Float.NaN, Float.NaN, false, Float.NaN, Float.NaN, Float.NaN, Float.NaN,
+                        Float.NaN, Float.NaN, Float.NaN, Float.NaN,
+                        "", "行驶", "正常", "", "", false,
+                        false, false, false, false, false)
+                .lights(false, false, false, false, false, false, false, false, false)
+                .chassisComfort(-1, "正常", false, 0, 0, 0, 0, 0, Float.NaN, false, -1)
+                .build();
+
+        assertFalse(dcy11.lightsAvailable);
+        assertEquals(-1, dcy11.autoHold);
+        assertEquals("", DimTemplateBinder.bind("{{vehicle.autoHold}}", dcy11));
+        assertEquals("2.3", DimTemplateBinder.bind("{{vehicle.tripDistKm}}", dcy11));
+        assertEquals("正常", DimTemplateBinder.bind("HOLD:{{vehicle.autoHold}} · {{vehicle.escMode}}", dcy11));
+        assertEquals("舒适", DimTemplateBinder.bind("HB:{{vehicle.handbrake}} · {{vehicle.driveModeLabel}}", dcy11));
+        assertEquals("", DimTemplateBinder.bind("机油 {{vehicle.oilTemp}}℃ · 水温 {{vehicle.coolantTemp}}℃", dcy11));
+    }
 }

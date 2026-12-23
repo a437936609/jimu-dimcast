@@ -747,7 +747,7 @@ public final class DimVehicleObserver {
         int hvacFan, autoHold, shD, shP, svD, svP, steerHeatLvl, wpcNormalized;
         float hvacTempDrv, hvacTempPass, winFL, winFR, winRL, winRR, sunroofPos;
         boolean allLocked, windowOpen, leftTurn, rightTurn, hazard, highBeam, lowBeam;
-        boolean posLamp, fogFront, fogRear, hdc, sunroofOpen, phoneConn;
+        boolean posLamp, fogFront, fogRear, lightsAvailable, hdc, sunroofOpen, phoneConn;
         int speedLimit, cellularSignal, phoneBat;
     }
 
@@ -816,7 +816,7 @@ public final class DimVehicleObserver {
                         med.hvacTempDrv, med.hvacTempPass, med.allLocked, med.lockLabel,
                         med.winFL, med.winFR, med.winRL, med.winRR, med.windowOpen, med.windowLabel);
                 w.setLighting(med.leftTurn, med.rightTurn, med.hazard, med.highBeam, med.lowBeam,
-                        med.posLamp, med.fogFront, med.fogRear);
+                        med.posLamp, med.fogFront, med.fogRear, med.lightsAvailable);
                 w.setChassisAndComfort(med.autoHold, med.escMode, med.hdc,
                         med.shD, med.shP, med.svD, med.svP, med.steerHeatLvl,
                         med.sunroofPos, med.sunroofOpen, med.wpcNormalized);
@@ -1000,50 +1000,68 @@ public final class DimVehicleObserver {
         boolean hazFresh = lastKnownHazardElapsedMs > 0L && (now - lastKnownHazardElapsedMs) <= LIGHT_TTL_MS;
         boolean hbFresh = lastKnownHighBeamElapsedMs > 0L && (now - lastKnownHighBeamElapsedMs) <= LIGHT_TTL_MS;
         boolean lbFresh = lastKnownLowBeamElapsedMs > 0L && (now - lastKnownLowBeamElapsedMs) <= LIGHT_TTL_MS;
+        boolean anyLightSource = false;
         float vhalTurn = readVhalFloat(vhalPropTurnSignal);
         if (Float.isFinite(vhalTurn)) {
             int tc = Math.round(vhalTurn);
             b.leftTurn = (tc == 2);
             b.rightTurn = (tc == 1);
+            anyLightSource = true;
         } else {
             int bl = readFunc(BCM_FUNC_LIGHT_LEFT_TRUN_SIGNAL);
             int br = readFunc(BCM_FUNC_LIGHT_RIGHT_TRUN_SIGNAL);
-            b.leftTurn = (!DimSignalMapper.isCarFuncSentinel(bl) && bl >= 0)
-                    ? DimSignalMapper.isLightActive(bl) : (turnFresh && lastKnownLeftTurn);
-            b.rightTurn = (!DimSignalMapper.isCarFuncSentinel(br) && br >= 0)
-                    ? DimSignalMapper.isLightActive(br) : (turnFresh && lastKnownRightTurn);
+            boolean blOk = !DimSignalMapper.isCarFuncSentinel(bl) && bl >= 0;
+            boolean brOk = !DimSignalMapper.isCarFuncSentinel(br) && br >= 0;
+            if (blOk || brOk || turnFresh) anyLightSource = true;
+            b.leftTurn = blOk ? DimSignalMapper.isLightActive(bl) : (turnFresh && lastKnownLeftTurn);
+            b.rightTurn = brOk ? DimSignalMapper.isLightActive(br) : (turnFresh && lastKnownRightTurn);
         }
         float vhalHaz = readVhalFloat(vhalPropHazard);
         if (Float.isFinite(vhalHaz)) {
             b.hazard = Math.round(vhalHaz) == 1;
+            anyLightSource = true;
         } else {
             int bh = readFunc(BCM_FUNC_LIGHT_HAZARD_FLASHERS);
-            b.hazard = (!DimSignalMapper.isCarFuncSentinel(bh) && bh >= 0)
-                    ? DimSignalMapper.isLightActive(bh) : (hazFresh && lastKnownHazard);
+            boolean bhOk = !DimSignalMapper.isCarFuncSentinel(bh) && bh >= 0;
+            if (bhOk || hazFresh) anyLightSource = true;
+            b.hazard = bhOk ? DimSignalMapper.isLightActive(bh) : (hazFresh && lastKnownHazard);
         }
         float vhalHb = readVhalFloat(vhalPropHighBeam);
         if (Float.isFinite(vhalHb)) {
             b.highBeam = Math.round(vhalHb) == 1;
+            anyLightSource = true;
         } else {
             int bhb = readFunc(BCM_FUNC_LIGHT_MAIN_BEAM);
-            b.highBeam = (!DimSignalMapper.isCarFuncSentinel(bhb) && bhb >= 0)
-                    ? DimSignalMapper.isLightActive(bhb) : (hbFresh && lastKnownHighBeam);
+            boolean bhbOk = !DimSignalMapper.isCarFuncSentinel(bhb) && bhb >= 0;
+            if (bhbOk || hbFresh) anyLightSource = true;
+            b.highBeam = bhbOk ? DimSignalMapper.isLightActive(bhb) : (hbFresh && lastKnownHighBeam);
         }
         float vhalLb = readVhalFloat(vhalPropHeadlights);
         if (Float.isFinite(vhalLb)) {
             b.lowBeam = Math.round(vhalLb) == 1;
+            anyLightSource = true;
         } else {
             int blb = readFunc(BCM_FUNC_LIGHT_DIPPED_BEAM);
-            b.lowBeam = (!DimSignalMapper.isCarFuncSentinel(blb) && blb >= 0)
-                    ? DimSignalMapper.isLightActive(blb) : (lbFresh && lastKnownLowBeam);
+            boolean blbOk = !DimSignalMapper.isCarFuncSentinel(blb) && blb >= 0;
+            if (blbOk || lbFresh) anyLightSource = true;
+            b.lowBeam = blbOk ? DimSignalMapper.isLightActive(blb) : (lbFresh && lastKnownLowBeam);
         }
-        b.posLamp = DimSignalMapper.isLightActive(readFunc(BCM_FUNC_LIGHT_FRONT_POSITION_LAMPS));
-        b.fogFront = DimSignalMapper.isLightActive(readFunc(BCM_FUNC_LIGHT_FRONT_FOG_LAMPS));
-        b.fogRear = DimSignalMapper.isLightActive(readFunc(BCM_FUNC_LIGHT_REAR_FOG_LAMPS));
+        int bPos = readFunc(BCM_FUNC_LIGHT_FRONT_POSITION_LAMPS);
+        int bFogF = readFunc(BCM_FUNC_LIGHT_FRONT_FOG_LAMPS);
+        int bFogR = readFunc(BCM_FUNC_LIGHT_REAR_FOG_LAMPS);
+        if ((!DimSignalMapper.isCarFuncSentinel(bPos) && bPos >= 0)
+                || (!DimSignalMapper.isCarFuncSentinel(bFogF) && bFogF >= 0)
+                || (!DimSignalMapper.isCarFuncSentinel(bFogR) && bFogR >= 0)) {
+            anyLightSource = true;
+        }
+        b.posLamp = DimSignalMapper.isLightActive(bPos);
+        b.fogFront = DimSignalMapper.isLightActive(bFogF);
+        b.fogRear = DimSignalMapper.isLightActive(bFogR);
+        b.lightsAvailable = anyLightSource;
 
-        // Chassis & comfort (guard ICarFunction sentinels 253/254/255)
+        // Chassis & comfort (guard ICarFunction sentinels 253/254/255; -1 means unsupported/unknown)
         int autoHoldRaw = readFunc(SETTING_FUNC_AUTO_HOLD);
-        b.autoHold = (autoHoldRaw >= 0 && autoHoldRaw <= 2) ? autoHoldRaw : 0;
+        b.autoHold = (autoHoldRaw >= 0 && autoHoldRaw <= 2) ? autoHoldRaw : -1;
         b.escMode = DimSignalMapper.mapEscMode(readFunc(SETTING_FUNC_ESC_SPORT_MODE));
         b.hdc = DimSignalMapper.isSettingEnabled(readFunc(SETTING_FUNC_HDC_SWITCH));
         b.shD = DimSignalMapper.mapSeatLevel(readFuncZone(HVAC_FUNC_SEAT_HEATING, HVAC_ZONE_DRIVER));
@@ -1206,19 +1224,49 @@ public final class DimVehicleObserver {
     private void updateDrivingInfoCache(Object info) {
         if (info == null) return;
         TripCache prev = tripCache;
-        // NOTE: verify IDrivingInfo.getTripDuration() unit (ms vs s) on 820A hardware; treat raw value as seconds until confirmed.
-        long dur = invokeLong(info, "getTripDuration");
-        long durSec = dur >= 0L ? dur : prev.tripDurationSec;
+        // Verified against ecarx.adapterapi.jar DrivingInfoManager.evaluateDrivingInfo():
+        // getTripDistance() = TsOdometerTripMeter2 * 1000.0 (meters),
+        // getTripDuration() = ((h*60+m)*60) * 1000L (milliseconds),
+        // getTripFuelConsumption() / getTripEleConsumption() = avg * (km / 100f) (total L / total kWh).
+        long durSec = convertTripDurationMsToSec(invokeLong(info, "getTripDuration"));
+        long resolvedDurSec = durSec >= 0L ? durSec : prev.tripDurationSec;
         tripCache = new TripCache(
                 prev.avgFuel, prev.avgEle, prev.avgFeedback,
-                sanitizeRange(invokeFloat(info, "getTripFuelConsumption"), 0f, 50f),
-                sanitizeRange(invokeFloat(info, "getTripEleConsumption"), 0f, 100f),
-                sanitizeRange(invokeFloat(info, "getTripDistance"), 0f, 100_000f),
+                sanitizeRange(invokeFloat(info, "getTripFuelConsumption"), 0f, 200f),
+                sanitizeRange(invokeFloat(info, "getTripEleConsumption"), 0f, 200f),
+                convertTripDistanceMetersToKm(invokeFloat(info, "getTripDistance")),
                 sanitizeRange(invokeFloat(info, "getTripDistanceInCurrentDay"), 0f, 50_000f),
                 sanitizeRange(invokeFloat(info, "getEleDrivingPercentage"), 0f, 100f),
                 sanitizeRange(invokeFloat(info, "getTripDistanceByEle"), 0f, 100_000f),
                 sanitizeRange(invokeFloat(info, "getTripDistanceByFuel"), 0f, 100_000f),
-                durSec);
+                resolvedDurSec);
+    }
+
+    public static float convertTripDistanceMetersToKm(float meters) {
+        return Float.isFinite(meters) ? sanitizeRange(meters / 1000f, 0f, 100_000f) : Float.NaN;
+    }
+
+    public static long convertTripDurationMsToSec(long ms) {
+        return ms >= 0L ? (ms / 1000L) : -1L;
+    }
+
+    public static boolean isFreshVhalPropertyValue(Object cpVal) {
+        if (cpVal == null) return false;
+        try {
+            Object status = cpVal.getClass().getMethod("getStatus").invoke(cpVal);
+            int st = status instanceof Integer ? (Integer) status : -1;
+            // Strictly accept STATUS_AVAILABLE (0); ignore STATUS_UNAVAILABLE (1) placeholders.
+            if (st != 0) return false;
+            try {
+                Object ts = cpVal.getClass().getMethod("getTimestamp").invoke(cpVal);
+                // Reject AOSP DefaultConfig.h dead stubs whose mTimestamp is never populated (<= 0 ns).
+                if (ts instanceof Number && ((Number) ts).longValue() <= 0L) return false;
+            } catch (NoSuchMethodException ignored) {
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static Object handleObjectMethod(Object proxy, Method method, Object[] args, String label) {
@@ -1413,9 +1461,7 @@ public final class DimVehicleObserver {
 
     private void handleVhalPropertyChange(Object cpVal) {
         try {
-            Object status = cpVal.getClass().getMethod("getStatus").invoke(cpVal);
-            int st = status instanceof Integer ? (Integer) status : -1;
-            if (st != 0) return; // Strictly accept STATUS_AVAILABLE (0)
+            if (!isFreshVhalPropertyValue(cpVal)) return;
             int propId = (Integer) cpVal.getClass().getMethod("getPropertyId").invoke(cpVal);
             Object val = cpVal.getClass().getMethod("getValue").invoke(cpVal);
             long now = SystemClock.elapsedRealtime();
@@ -1895,9 +1941,7 @@ public final class DimVehicleObserver {
                 try {
                     Object pv = vhalGetPropMethod.invoke(vhalPropMgr, vhalDoorProps[i], 0);
                     if (pv != null) {
-                        Object status = pv.getClass().getMethod("getStatus").invoke(pv);
-                        int st = status instanceof Integer ? (Integer) status : -1;
-                        if (st != 0) continue;
+                        if (!isFreshVhalPropertyValue(pv)) continue;
                         Integer tag20 = DimSignalMapper.readPbTag20(pv.getClass().getMethod("getValue").invoke(pv));
                         if (tag20 != null) {
                             vhalValid++;
@@ -1962,11 +2006,7 @@ public final class DimVehicleObserver {
         if (!isVhalPropSupported(propertyId) || mgr == null || vhalGetPropMethod == null) return Float.NaN;
         try {
             Object pv = vhalGetPropMethod.invoke(mgr, propertyId, 0);
-            if (pv == null) return Float.NaN;
-            Object status = pv.getClass().getMethod("getStatus").invoke(pv);
-            int st = status instanceof Integer ? (Integer) status : -1;
-            // Strictly accept STATUS_AVAILABLE (0); ignore STATUS_UNAVAILABLE (1) placeholders.
-            if (st != 0) return Float.NaN;
+            if (!isFreshVhalPropertyValue(pv)) return Float.NaN;
             Object val = pv.getClass().getMethod("getValue").invoke(pv);
             if (val instanceof Number) {
                 float f = ((Number) val).floatValue();

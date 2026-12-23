@@ -872,10 +872,10 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
             if (s.lightFogFront) sb.append("前雾 ");
             if (s.lightFogRear) sb.append("后雾 ");
             String str = sb.toString().trim();
-            tileLights.setText(str.isEmpty() ? "全部关闭" : str);
+            tileLights.setText(!str.isEmpty() ? str : (s.lightsAvailable ? "全部关闭" : "--"));
         }
         if (tileChassis != null) {
-            String hold = s.autoHold == 2 ? "HOLD保持" : (s.autoHold == 1 ? "待命" : "关");
+            String hold = s.autoHold == 2 ? "HOLD保持" : (s.autoHold == 1 ? "待命" : (s.autoHold == 0 ? "关" : "--"));
             String esc = s.escMode.isEmpty() ? "" : (" · " + s.escMode);
             String hdc = s.hdc ? " · 缓降开" : "";
             tileChassis.setText(hold + esc + hdc);
@@ -943,10 +943,13 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
                     + "kWh / " + (Float.isFinite(s.avgFeedback) ? String.format(java.util.Locale.CHINA, "%.1f", s.avgFeedback) : "-"));
         }
         if (diagTripBreakdown != null) {
-            diagTripBreakdown.setText((Float.isFinite(s.tripDistKm) ? Math.round(s.tripDistKm) : "-")
+            String distStr = Float.isFinite(s.tripDistKm) ? String.format(java.util.Locale.CHINA, "%.1f", s.tripDistKm) : "-";
+            String durStr = s.tripDurationSec >= 60 ? (s.tripDurationSec / 60) + "分"
+                    : (s.tripDurationSec > 0 ? "<1分" : "-");
+            diagTripBreakdown.setText(distStr
                     + "/" + (Float.isFinite(s.tripDistEleKm) ? Math.round(s.tripDistEleKm) : "-")
                     + "/" + (Float.isFinite(s.tripDistFuelKm) ? Math.round(s.tripDistFuelKm) : "-") + "km · "
-                    + (s.tripDurationSec > 0 ? (s.tripDurationSec / 60) + "分" : "-"));
+                    + durStr);
         }
         if (diagCharge != null) {
             diagCharge.setText((s.chargeConnected ? "已连接" : "未连")

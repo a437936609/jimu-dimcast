@@ -193,9 +193,9 @@ public final class DimDataHub {
             if (numChanged(rangeFuelKm, rFuel, 0.5f) || numChanged(rangeEvKm, rEv, 0.5f)
                     || numChanged(avgFuel, aFuel, 0.05f) || numChanged(avgEle, aEle, 0.05f)
                     || numChanged(avgFeedback, aFb, 0.1f) || numChanged(tripFuel, tFuel, 0.05f)
-                    || numChanged(tripEle, tEle, 0.05f) || numChanged(tripDistKm, tDist, 0.5f)
-                    || numChanged(tripDistDayKm, tDistDay, 0.5f) || numChanged(tripElePct, tElePct, 0.5f)
-                    || numChanged(tripDistEleKm, tDistEle, 0.5f) || numChanged(tripDistFuelKm, tDistFuel, 0.5f)
+                    || numChanged(tripEle, tEle, 0.05f) || numChanged(tripDistKm, tDist, 0.1f)
+                    || numChanged(tripDistDayKm, tDistDay, 0.1f) || numChanged(tripElePct, tElePct, 0.5f)
+                    || numChanged(tripDistEleKm, tDistEle, 0.1f) || numChanged(tripDistFuelKm, tDistFuel, 0.1f)
                     || tripDurationSec != tDurSec
                     || numChanged(oilTempC, oTemp, 0.5f) || numChanged(chargeRate, cRate, 0.1f)
                     || chargeConnected != cConn
@@ -231,14 +231,21 @@ public final class DimDataHub {
 
         public void setLighting(boolean lt, boolean rt, boolean haz, boolean hi, boolean lo,
                                 boolean pos, boolean ff, boolean rf) {
+            setLighting(lt, rt, haz, hi, lo, pos, ff, rf, true);
+        }
+
+        public void setLighting(boolean lt, boolean rt, boolean haz, boolean hi, boolean lo,
+                                boolean pos, boolean ff, boolean rf, boolean available) {
             if (lightLeftTurn != lt || lightRightTurn != rt || hazard != haz
                     || lightHighBeam != hi || lightLowBeam != lo || lightPosition != pos
-                    || lightFogFront != ff || lightFogRear != rf) {
+                    || lightFogFront != ff || lightFogRear != rf
+                    || lightsAvailable != available) {
                 changed = true;
             }
             lightLeftTurn = lt; lightRightTurn = rt; hazard = haz;
             lightHighBeam = hi; lightLowBeam = lo; lightPosition = pos;
             lightFogFront = ff; lightFogRear = rf;
+            lightsAvailable = available;
         }
 
         public void setChassisAndComfort(int ah, String esc, boolean h,
@@ -440,8 +447,9 @@ public final class DimDataHub {
     private boolean lightPosition;
     private boolean lightFogFront;
     private boolean lightFogRear;
+    private boolean lightsAvailable;
 
-    private int autoHold;
+    private int autoHold = -1;
     private String escMode = "";
     private boolean hdc;
 
@@ -784,8 +792,8 @@ public final class DimDataHub {
     public void updateTurnSignals(boolean left, boolean right) {
         boolean changed;
         synchronized (lock) {
-            changed = this.lightLeftTurn != left || this.lightRightTurn != right;
-            this.lightLeftTurn = left; this.lightRightTurn = right;
+            changed = this.lightLeftTurn != left || this.lightRightTurn != right || !this.lightsAvailable;
+            this.lightLeftTurn = left; this.lightRightTurn = right; this.lightsAvailable = true;
         }
         if (changed) notifyListeners(false);
     }
@@ -793,8 +801,8 @@ public final class DimDataHub {
     public void updateHazard(boolean haz) {
         boolean changed;
         synchronized (lock) {
-            changed = this.hazard != haz;
-            this.hazard = haz;
+            changed = this.hazard != haz || !this.lightsAvailable;
+            this.hazard = haz; this.lightsAvailable = true;
         }
         if (changed) notifyListeners(false);
     }
@@ -802,8 +810,8 @@ public final class DimDataHub {
     public void updateHighBeam(boolean hb) {
         boolean changed;
         synchronized (lock) {
-            changed = this.lightHighBeam != hb;
-            this.lightHighBeam = hb;
+            changed = this.lightHighBeam != hb || !this.lightsAvailable;
+            this.lightHighBeam = hb; this.lightsAvailable = true;
         }
         if (changed) notifyListeners(false);
     }
@@ -811,8 +819,8 @@ public final class DimDataHub {
     public void updateLowBeam(boolean lb) {
         boolean changed;
         synchronized (lock) {
-            changed = this.lightLowBeam != lb;
-            this.lightLowBeam = lb;
+            changed = this.lightLowBeam != lb || !this.lightsAvailable;
+            this.lightLowBeam = lb; this.lightsAvailable = true;
         }
         if (changed) notifyListeners(false);
     }
@@ -922,7 +930,7 @@ public final class DimDataHub {
                             passengerOccupied, beltRow2Left, beltRow2Center, beltRow2Right,
                             warnSteeringFault, warnTransmissionFault)
                     .lights(lightLeftTurn, lightRightTurn, hazard, lightHighBeam, lightLowBeam,
-                            lightPosition, lightFogFront, lightFogRear)
+                            lightPosition, lightFogFront, lightFogRear, lightsAvailable)
                     .chassisComfort(autoHold, escMode, hdc,
                             seatHeatDriver, seatHeatPass, seatVentDriver, seatVentPass, steeringHeatLevel,
                             sunroofPos, sunroofOpen, wpcState)
@@ -948,6 +956,9 @@ public final class DimDataHub {
             o.put("rangeKm", Float.isFinite(s.rangeKm) ? s.rangeKm : JSONObject.NULL);
             o.put("coolantTempC", Float.isFinite(s.coolantTempC) ? s.coolantTempC : JSONObject.NULL);
             o.put("oilTempC", Float.isFinite(s.oilTempC) ? s.oilTempC : JSONObject.NULL);
+            o.put("handbrake", s.handbrake);
+            o.put("lightsAvailable", s.lightsAvailable);
+            o.put("autoHold", s.autoHold);
             o.put("wpcState", s.wpcState);
             o.put("escMode", s.escMode);
             o.put("steeringHeatLevel", s.steeringHeatLevel);
@@ -986,6 +997,10 @@ public final class DimDataHub {
             o.put("tripDistEleKm", Float.isFinite(s.tripDistEleKm) ? s.tripDistEleKm : JSONObject.NULL);
             o.put("tripDistFuelKm", Float.isFinite(s.tripDistFuelKm) ? s.tripDistFuelKm : JSONObject.NULL);
             o.put("tripDurationSec", s.tripDurationSec);
+            o.put("tripFuel", Float.isFinite(s.tripFuel) ? s.tripFuel : JSONObject.NULL);
+            o.put("tripEle", Float.isFinite(s.tripEle) ? s.tripEle : JSONObject.NULL);
+            o.put("avgFuel", Float.isFinite(s.avgFuel) ? s.avgFuel : JSONObject.NULL);
+            o.put("avgEle", Float.isFinite(s.avgEle) ? s.avgEle : JSONObject.NULL);
             o.put("naviRoadName", s.naviRoadName);
             o.put("naviCameraSpeed", s.naviCameraSpeed);
             o.put("naviRemainDistM", s.naviRemainDistM);
