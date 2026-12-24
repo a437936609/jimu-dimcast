@@ -83,6 +83,7 @@
                 <action android:name="ecarx.xsf.mediacenter.lrc.UPDATE" />
                 <action android:name="ecarx.xsf.mediacenter.lrc.DOC" />
                 <action android:name="ecarx.xsf.mediacenter.lrc.SYNC" />
+                <action android:name="ecarx.xsf.mediacenter.lrc.ARTWORK" />
             </intent-filter>
         </receiver>
 

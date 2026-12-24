@@ -32,7 +32,6 @@ import {
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
-  getShowcasePresetMeta,
 } from "./dim-presets.js?v=td202612r7";
 import {
   renderDimPreviewPngBytes,
@@ -2071,38 +2070,6 @@ export function initDimEditor(opts = {}) {
     assets.clear();
     for (const u of assetUrls.values()) URL.revokeObjectURL(u);
     assetUrls.clear();
-    const meta = getShowcasePresetMeta(nextKey);
-    if (meta && Array.isArray(meta.assets) && meta.assets.length > 0) {
-      setStatus(`正在载入「${model.name}」素材（${meta.assets.length} 项）…`);
-      let loaded = 0;
-      const missing = [];
-      await Promise.all(meta.assets.map(async (rel) => {
-        try {
-          const fname = rel.replace(/^assets\//, "");
-          const url = new URL(`../assets/dim-presets/${fname}`, import.meta.url).href;
-          const resp = await fetch(url);
-          if (!resp.ok) { missing.push(fname); return; }
-          assets.set(rel, new Uint8Array(await resp.arrayBuffer()));
-          refreshAssetUrl(rel);
-          loaded += 1;
-        } catch {
-          missing.push(rel);
-        }
-      }));
-      if (meta.simDefaults) {
-        Object.assign(sim, { ...createDefaultSimState(), ...meta.simDefaults, showMask: sim.showMask, showDetailRegions: sim.showDetailRegions, showTightBounds: sim.showTightBounds, showGrid: sim.showGrid, nightMode: Boolean(meta.simDefaults.nightMode) });
-      }
-      selectedPath = [0];
-      renderAll();
-      notifyDirty();
-      setStatus(
-        missing.length
-          ? `已切换预设：${model.name}（载入 ${loaded} 项，缺失：${missing.join(", ")}）`
-          : `已切换预设：${model.name}（已载入 ${loaded} 项素材/字体/视频）`,
-        missing.length ? "warn" : undefined,
-      );
-      return;
-    }
     selectedPath = [0];
     renderAll();
     notifyDirty();

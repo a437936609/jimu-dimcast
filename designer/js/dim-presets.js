@@ -3,22 +3,6 @@
  * 全部默认坐标均已避开原车 A/H 实底区并贴合 1920×720 中央主视区。
  */
 import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r7";
-import {
-  SHOWCASE_PRESET_META,
-  createShowcasePresetByKey,
-  getShowcasePresetMeta as getS1PresetMeta,
-} from "./dim-presets-showcase.js?v=td202612r7";
-import {
-  SHOWCASE_S2_META,
-  createS2PresetByKey,
-  getS2PresetMeta,
-} from "./dim-presets-s2.js?v=td202612r7";
-
-export { SHOWCASE_PRESET_META, SHOWCASE_S2_META, getS2PresetMeta };
-
-export function getShowcasePresetMeta(key) {
-  return getS1PresetMeta(key) || getS2PresetMeta(key) || null;
-}
 
 function clone(o) {
   return JSON.parse(JSON.stringify(o));
@@ -443,10 +427,6 @@ export function createPresetMidnight() {
 }
 
 export function createPresetByKey(key) {
-  const showcase = createShowcasePresetByKey(key);
-  if (showcase) return showcase;
-  const s2 = createS2PresetByKey(key);
-  if (s2) return s2;
   if (key === "cyber" || key === "cyber_hud") return createPresetCyber();
   if (key === "telemetry" || key === "telemetry_sport") return createPresetTelemetry();
   if (key === "midnight" || key === "midnight_cruise") return createPresetMidnight();

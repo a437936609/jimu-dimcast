@@ -15,8 +15,8 @@ android {
         applicationId "com.uestcit.jimu.dimcast"
         minSdk 26
         targetSdk 28
-        versionCode 162
-        versionName "1.6.2"
+        versionCode 165
+        versionName "1.6.5"
         resourceConfigurations += ["zh", "zh-rCN"]
     }
 

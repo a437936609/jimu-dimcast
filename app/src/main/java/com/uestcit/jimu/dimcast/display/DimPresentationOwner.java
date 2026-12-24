@@ -54,18 +54,15 @@ public final class DimPresentationOwner {
                 return;
             }
             boolean hasDisplay = hasDimDisplaySafe();
+            sendPolicy(currentPolicy, true, false, !hasDisplay);
             long now = android.os.SystemClock.elapsedRealtime();
             boolean presentationReady = DimDataHub.get().isPresentationReady();
-            boolean reassert = shouldReassertSwitchOnHeartbeat(
+            if (shouldReassertSwitchOnHeartbeat(
                     hasDisplay,
                     presentationReady,
                     now - lastSwitchTrueMs,
                     FAST_REASSERT_INTERVAL_MS,
-                    SWITCH_REASSERT_INTERVAL_MS);
-            // Always ask naviservice to re-open MCU mux on keep-alive ticks: Display 1 existing
-            // does NOT mean the physical cluster center is showing Android HDMI.
-            sendPolicy(currentPolicy, true, false, reassert || !hasDisplay);
-            if (reassert) {
+                    SWITCH_REASSERT_INTERVAL_MS)) {
                 lastSwitchTrueMs = now;
                 invokePresentationSwitch(true);
             }
@@ -100,15 +97,11 @@ public final class DimPresentationOwner {
     }
 
     /**
-     * Pure reassert decision for THEME/FALLBACK heartbeats.
-     * <p>
-     * Critical: {@code hasDimDisplay} / {@code presentationReady} only mean Android has a Display 1
-     * surface and naviservice thinks the switch was applied. On 820A the MCU can still show an empty
-     * center hole (OEM chrome + black) while JimuDimCast paints Display 1 — so "both ready" must
-     * NOT silence keep-alive {@code setPresentationToDimSwitch(true)}.
+     * Pure reassert decision for THEME/FALLBACK heartbeats:
      * <ul>
-     *   <li>No Display 1 yet: fast reassert every {@code fastIntervalMs}.</li>
-     *   <li>Display 1 present (ready or not): slow keep-alive every {@code slowIntervalMs}.</li>
+     *   <li>No Display 1 yet: fast reassert every {@code fastIntervalMs} regardless of {@code presentationReady}.</li>
+     *   <li>Display 1 present but naviservice still reports not ready: slow fallback every {@code slowIntervalMs}.</li>
+     *   <li>Both ready: steady state, zero switch spam.</li>
      * </ul>
      */
     static boolean shouldReassertSwitchOnHeartbeat(
@@ -120,8 +113,10 @@ public final class DimPresentationOwner {
         if (!hasDimDisplay) {
             return elapsedSinceLastSwitchMs >= fastIntervalMs;
         }
-        // presentationReady is advisory only; always keep slow MCU mux keep-alive.
-        return elapsedSinceLastSwitchMs >= slowIntervalMs;
+        if (!presentationReady) {
+            return elapsedSinceLastSwitchMs >= slowIntervalMs;
+        }
+        return false;
     }
 
     private boolean hasDimDisplaySafe() {
@@ -145,8 +140,8 @@ public final class DimPresentationOwner {
             sendPolicy(POLICY_OFF, false, true, false);
             invokePresentationSwitch(false);
         } else if (POLICY_THEME.equals(nextPolicy) || POLICY_FALLBACK.equals(nextPolicy)) {
-            // needSwitchOn=true even when Display 1 already exists: Android surface ≠ MCU mux open.
-            sendPolicy(nextPolicy, true, false, true);
+            boolean hasDisplay = hasDimDisplaySafe();
+            sendPolicy(nextPolicy, true, false, !hasDisplay);
             // Always assert Switch(true) once on entering THEME/FALLBACK (even if Display 1 pre-exists)
             lastSwitchTrueMs = android.os.SystemClock.elapsedRealtime();
             invokePresentationSwitch(true);
@@ -179,7 +174,8 @@ public final class DimPresentationOwner {
     public void reassertSwitch() {
         if (POLICY_THEME.equals(currentPolicy) || POLICY_FALLBACK.equals(currentPolicy)) {
             lastSwitchTrueMs = android.os.SystemClock.elapsedRealtime();
-            sendPolicy(currentPolicy, true, false, true);
+            boolean hasDisplay = hasDimDisplaySafe();
+            sendPolicy(currentPolicy, true, false, !hasDisplay);
             invokePresentationSwitch(true);
             main.removeCallbacks(heartbeatTask);
             main.postDelayed(heartbeatTask, HEARTBEAT_MS);

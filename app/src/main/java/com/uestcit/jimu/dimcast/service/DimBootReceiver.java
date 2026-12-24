@@ -36,6 +36,9 @@ public class DimBootReceiver extends BroadcastReceiver {
         DimMode mode = prefs.getUserMode();
         LogUtils.i(TAG, "onReceive action=" + action + " userMode=" + mode);
         if (mode != DimMode.OFF) {
+            if (!com.uestcit.jimu.dimcast.bridge.DimMediaListenerService.isEnabled(context)) {
+                com.uestcit.jimu.dimcast.bridge.DimMediaListenerService.ensureEnabled(context);
+            }
             DimCastService.ensureStarted(context);
         }
     }

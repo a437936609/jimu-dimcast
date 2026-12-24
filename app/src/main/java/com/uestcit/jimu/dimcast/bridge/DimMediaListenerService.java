@@ -81,6 +81,11 @@ public class DimMediaListenerService extends NotificationListenerService {
         }
 
         @Override
+        public void onSessionEvent(String event, Bundle extras) {
+            handleSessionEvent(activeController, event, extras);
+        }
+
+        @Override
         public void onSessionDestroyed() {
             DimDataHub.get().clearMediaFrom(activeController != null ? activeController.getPackageName() : null);
             refreshSessions();
@@ -97,6 +102,20 @@ public class DimMediaListenerService extends NotificationListenerService {
     public static boolean ensureEnabled(Context context) {
         try {
             ComponentName cn = new ComponentName(context, DimMediaListenerService.class);
+            // Android 9 NotificationManagerService maintains an in-memory allowed list;
+            // calling setNotificationListenerAccessGranted registers it immediately as system UID.
+            try {
+                android.app.NotificationManager nm =
+                        (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    java.lang.reflect.Method m = nm.getClass().getMethod(
+                            "setNotificationListenerAccessGranted", ComponentName.class, boolean.class);
+                    m.invoke(nm, cn, true);
+                    LogUtils.i(TAG, "Granted notification listener access via NotificationManager");
+                }
+            } catch (Throwable t) {
+                LogUtils.w(TAG, "setNotificationListenerAccessGranted fallback: " + t.getMessage());
+            }
             String flat = cn.flattenToString();
             String flatShort = cn.flattenToShortString();
             String current = Settings.Secure.getString(context.getContentResolver(), "enabled_notification_listeners");
@@ -162,6 +181,13 @@ public class DimMediaListenerService extends NotificationListenerService {
                 artExec = null;
             }
         }
+        try {
+            if (!isEnabled(this)) {
+                LogUtils.w(TAG, "onListenerDisconnected and disabled, re-enabling");
+                ensureEnabled(this);
+            }
+        } catch (Throwable ignored) {
+        }
         super.onListenerDisconnected();
     }
 
@@ -197,9 +223,11 @@ public class DimMediaListenerService extends NotificationListenerService {
             return;
         }
         // Standard Bluetooth / status-bar lyric convention: tickerText or changed text
-        String candidate = extractNotificationLyric(n);
-        if (!TextUtils.isEmpty(candidate)) {
-            DimDataHub.get().updateGenericLyric(pkg, candidate);
+        if (!DimDataHub.get().hasActiveTimedDocFor(pkg)) {
+            String candidate = extractNotificationLyric(n);
+            if (!TextUtils.isEmpty(candidate)) {
+                DimDataHub.get().updateGenericLyric(pkg, candidate);
+            }
         }
 
         // Notification LargeIcon fallback for cover art if art is not loaded
@@ -245,18 +273,42 @@ public class DimMediaListenerService extends NotificationListenerService {
         }
     }
 
+    static int sessionStateRank(int state) {
+        switch (state) {
+            case PlaybackState.STATE_PLAYING:
+                return 4;
+            case PlaybackState.STATE_BUFFERING:
+            case PlaybackState.STATE_CONNECTING:
+            case PlaybackState.STATE_FAST_FORWARDING:
+            case PlaybackState.STATE_REWINDING:
+            case PlaybackState.STATE_SKIPPING_TO_PREVIOUS:
+            case PlaybackState.STATE_SKIPPING_TO_NEXT:
+            case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
+                return 3;
+            case PlaybackState.STATE_PAUSED:
+                return 2;
+            case PlaybackState.STATE_STOPPED:
+                return 1;
+            default:
+                return 0;
+        }
+    }
+
     private void pickActiveController(List<MediaController> controllers) {
         MediaController best = null;
+        int bestRank = -1;
         if (controllers != null) {
             for (MediaController c : controllers) {
                 if (c == null) continue;
                 PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) {
-                    best = c;
-                    break;
+                MediaMetadata md = c.getMetadata();
+                if ("ecarx.xsf.mediacenter".equals(c.getPackageName()) && st == null && md == null) {
+                    continue;
                 }
-                if (best == null) {
+                int rank = st != null ? sessionStateRank(st.getState()) : 0;
+                if (best == null || rank > bestRank) {
                     best = c;
+                    bestRank = rank;
                 }
             }
         }
@@ -295,9 +347,7 @@ public class DimMediaListenerService extends NotificationListenerService {
             MediaMetadata meta = c.getMetadata();
             PlaybackState st = c.getPlaybackState();
             String pkg = c.getPackageName();
-            String title = meta != null ? firstNonEmpty(
-                    meta.getString(MediaMetadata.METADATA_KEY_TITLE),
-                    meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)) : "";
+            String title = resolveSafeTitle(pkg, meta);
             String artist = meta != null ? firstNonEmpty(
                     meta.getString(MediaMetadata.METADATA_KEY_ARTIST),
                     meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)) : "";
@@ -328,19 +378,23 @@ public class DimMediaListenerService extends NotificationListenerService {
             if (meta != null && TextUtils.isEmpty(artUriStr) && meta.getDescription() != null && meta.getDescription().getIconUri() != null) {
                 artUriStr = meta.getDescription().getIconUri().toString();
             }
-            String artSig = pkg + "|" + title + "|" + album + "|" + artUriStr;
+            Bitmap rawBmp = null;
+            if (meta != null) {
+                rawBmp = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (rawBmp == null) rawBmp = meta.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (rawBmp == null) rawBmp = meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                if (rawBmp == null && meta.getDescription() != null) {
+                    rawBmp = meta.getDescription().getIconBitmap();
+                }
+            }
+            String bmpSig = computeBitmapSignature(rawBmp);
+            String artSig = pkg + "|" + title + "|" + album + "|" + artUriStr + "|" + bmpSig;
             boolean sigChanged = !artSig.equals(lastArtSignature);
             if (maybeArtChanged || sigChanged || (lastLoadedArt == null && meta != null)) {
                 lastArtSignature = artSig;
                 if (meta != null) {
-                    Bitmap raw = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-                    if (raw == null) raw = meta.getBitmap(MediaMetadata.METADATA_KEY_ART);
-                    if (raw == null) raw = meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-                    if (raw == null && meta.getDescription() != null) {
-                        raw = meta.getDescription().getIconBitmap();
-                    }
-                    if (raw != null) {
-                        art = downscaleIfNeeded(raw, 256);
+                    if (rawBmp != null) {
+                        art = downscaleIfNeeded(rawBmp, 256);
                         lastLoadedArt = art;
                         artChanged = true;
                     } else if (!TextUtils.isEmpty(artUriStr) && (sigChanged || maybeArtChanged || lastLoadedArt == null)) {
@@ -436,13 +490,92 @@ public class DimMediaListenerService extends NotificationListenerService {
         if ("com.uestcit.jimu.music.artwork".equals(authority)) {
             return "com.uestcit.jimu.music".equals(sessionPkg);
         }
+        if (DimLyricReceiver.TRUSTED_ARTWORK_AUTHORITY.equals(authority)) {
+            return isAuthorityOwnedBy(authority, DimLyricReceiver.TRUSTED_ARTWORK_PKG);
+        }
+        if (isAllowedMediaAlbumArtUri(uri)) {
+            return isAuthorityOwnedBy(authority, "com.android.providers.media");
+        }
+        return isAuthorityOwnedBy(authority, sessionPkg);
+    }
+
+    static boolean isAllowedMediaAlbumArtUri(Uri uri) {
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) return false;
+        if (!"media".equals(uri.getAuthority())) return false;
+        String path = uri.getPath();
+        return path != null && path.matches("^/external/audio/albumart/\\d+$");
+    }
+
+    private boolean isAuthorityOwnedBy(String authority, String expectedPkg) {
+        if (TextUtils.isEmpty(authority) || TextUtils.isEmpty(expectedPkg)) return false;
         try {
             android.content.pm.ProviderInfo pi = getPackageManager().resolveContentProvider(authority, 0);
             if (pi == null || TextUtils.isEmpty(pi.packageName)) return false;
-            return pi.packageName.equals(sessionPkg);
+            return pi.packageName.equals(expectedPkg);
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private void handleSessionEvent(MediaController c, String event, Bundle extras) {
+        if (c == null || TextUtils.isEmpty(event) || extras == null) return;
+        String pkg = c.getPackageName();
+        MediaMetadata meta = null;
+        try {
+            meta = c.getMetadata();
+        } catch (Throwable ignored) {
+        }
+        String trackKey = pkg + "|" + resolveSafeTitle(pkg, meta);
+        if ("wt_music_lyric".equals(event)) {
+            String obj = extras.getString("wt_music_lyric_obj");
+            if (!TextUtils.isEmpty(obj)) {
+                DimDataHub.get().updateSessionLyricRaw(pkg, trackKey, obj);
+            }
+        } else if ("get_lyric_action".equals(event)) {
+            String[] arr = extras.getStringArray("lyric");
+            if (arr != null && arr.length > 0) {
+                if (arr.length >= 3) {
+                    DimDataHub.get().updateSessionLyricWindow(pkg, arr[0], arr[1], "", arr[2]);
+                } else {
+                    DimDataHub.get().updateSessionLyricWindow(pkg, "", arr[0], "", "");
+                }
+            }
+        } else if ("get_custom_count_lyric_action".equals(event)) {
+            java.util.ArrayList<String> prev = extras.getStringArrayList("previousLyrics");
+            java.util.ArrayList<String> next = extras.getStringArrayList("nextLyrics");
+            String raw = extras.getString("rawLyric");
+            String p1 = (prev != null && !prev.isEmpty()) ? prev.get(prev.size() - 1) : "";
+            String n1 = (next != null && !next.isEmpty()) ? next.get(0) : "";
+            DimDataHub.get().updateSessionLyricWindow(pkg, p1, raw, "", n1);
+        }
+    }
+
+    private static String resolveSafeTitle(String pkg, MediaMetadata meta) {
+        if (meta == null) return "";
+        String displayTitle = meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        String title = meta.getString(MediaMetadata.METADATA_KEY_TITLE);
+        if ("com.tencent.wecarflow".equals(pkg)) {
+            return firstNonEmpty(displayTitle, title);
+        }
+        if (!TextUtils.isEmpty(displayTitle) && !TextUtils.equals(displayTitle, title)) {
+            return displayTitle;
+        }
+        return firstNonEmpty(title, displayTitle);
+    }
+
+    private static String computeBitmapSignature(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return "";
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        long s = 17L * w + 31L * h;
+        try {
+            if (w > 0 && h > 0 && bmp.getConfig() != Bitmap.Config.HARDWARE) {
+                s = s * 31L + bmp.getPixel(w / 2, h / 2);
+                s = s * 31L + bmp.getPixel(w / 4, h / 4);
+                s = s * 31L + bmp.getPixel((w * 3) / 4, (h * 3) / 4);
+            }
+        } catch (Throwable ignored) {
+        }
+        return w + "x" + h + "#" + Long.toHexString(s);
     }
 
     private interface StreamSupplier {

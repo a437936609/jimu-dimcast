@@ -325,7 +325,15 @@ public final class DimDataHub {
     private float protoSpeed = 1f;
     private long protoLastUpdateElapsedMs;
 
-    // Lyric fallback (Priority 2: MediaSession extra / notification lyric)
+    // Lyric fallback (Priority 2: MediaSession parsed LRC / sessionEvent window / single-line extra)
+    private LyricDocModel sessionDoc;
+    private String sessionDocPkg = "";
+    private int sessionDocRawHash;
+    private String sessionWindowPkg = "";
+    private String sessionWindowPrev = "";
+    private String sessionWindowCurr = "";
+    private String sessionWindowTrans = "";
+    private String sessionWindowNext = "";
     private String genericLyric = "";
     private String genericLyricPkg = "";
 
@@ -542,11 +550,28 @@ public final class DimDataHub {
             String pkg, String title, String artist, String album,
             long durationMs, boolean playing, long positionMs, float speed,
             Bitmap art, boolean artChanged, String optionalLyric) {
+        String cPkg = capStr(pkg, 128);
         String cTitle = capStr(title, 200);
         String cArtist = capStr(artist, 200);
         String cAlbum = capStr(album, 200);
+        boolean trackChanged;
         synchronized (lock) {
-            this.sourcePkg = capStr(pkg, 128);
+            trackChanged = !cPkg.equals(this.sourcePkg)
+                    || (!cTitle.isEmpty() && !this.title.isEmpty() && !cTitle.equals(this.title))
+                    || (!cAlbum.isEmpty() && !this.album.isEmpty() && !cAlbum.equals(this.album));
+            if (trackChanged) {
+                this.sessionDoc = null;
+                this.sessionDocPkg = "";
+                this.sessionDocRawHash = 0;
+                this.sessionWindowPkg = "";
+                this.sessionWindowPrev = "";
+                this.sessionWindowCurr = "";
+                this.sessionWindowTrans = "";
+                this.sessionWindowNext = "";
+                this.genericLyric = "";
+                this.genericLyricPkg = "";
+            }
+            this.sourcePkg = cPkg;
             this.title = cTitle;
             this.artist = cArtist;
             this.album = cAlbum;
@@ -560,18 +585,88 @@ public final class DimDataHub {
                 this.coverVersion++;
             }
             if (optionalLyric != null) {
-                this.genericLyric = capStr(optionalLyric.trim(), 256);
-                this.genericLyricPkg = this.sourcePkg;
+                applySessionLyricLocked(cPkg, cTitle + "|" + cArtist, optionalLyric);
             }
         }
         notifyListeners(false);
+    }
+
+    private void applySessionLyricLocked(String pkg, String trackKey, String raw) {
+        if (raw == null) {
+            return;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        if (com.uestcit.jimu.dimcast.lyric.LrcParser.isLoadingPlaceholder(trimmed)) {
+            return;
+        }
+        if (com.uestcit.jimu.dimcast.lyric.LrcParser.looksLikeLrc(trimmed)) {
+            int hash = trimmed.hashCode();
+            if (pkg.equals(sessionDocPkg) && hash == sessionDocRawHash
+                    && sessionDoc != null && !sessionDoc.isEmpty()) {
+                return;
+            }
+            LyricDocModel parsed = com.uestcit.jimu.dimcast.lyric.LrcParser.parse(trackKey, trimmed);
+            if (!parsed.isEmpty()) {
+                this.sessionDoc = parsed;
+                this.sessionDocPkg = pkg;
+                this.sessionDocRawHash = hash;
+                this.genericLyric = "";
+                this.genericLyricPkg = pkg;
+                return;
+            }
+        }
+        if (pkg.equals(sessionDocPkg) && sessionDoc != null && !sessionDoc.isEmpty()) {
+            return;
+        }
+        this.genericLyric = capStr(trimmed, 256);
+        this.genericLyricPkg = pkg;
+    }
+
+    public void updateSessionLyricRaw(String pkg, String trackKey, String raw) {
+        if (raw == null) return;
+        String cPkg = capStr(safe(pkg), 128);
+        synchronized (lock) {
+            applySessionLyricLocked(cPkg, safe(trackKey), raw);
+        }
+        notifyListeners(false);
+    }
+
+    public void updateSessionLyricWindow(String pkg, String prev1, String curr, String trans, String next1) {
+        String cPkg = capStr(safe(pkg), 128);
+        synchronized (lock) {
+            if (cPkg.equals(sessionDocPkg) && sessionDoc != null && !sessionDoc.isEmpty()) {
+                return;
+            }
+            sessionWindowPkg = cPkg;
+            sessionWindowPrev = capStr(safe(prev1).trim(), 200);
+            sessionWindowCurr = capStr(safe(curr).trim(), 200);
+            sessionWindowTrans = capStr(safe(trans).trim(), 200);
+            sessionWindowNext = capStr(safe(next1).trim(), 200);
+        }
+        notifyListeners(false);
+    }
+
+    public boolean hasActiveTimedDocFor(String pkg) {
+        String cPkg = safe(pkg);
+        if (cPkg.isEmpty()) return false;
+        synchronized (lock) {
+            if (cPkg.equals(protoPkg) && doc != null && !doc.isEmpty()) {
+                return true;
+            }
+            return cPkg.equals(sessionDocPkg) && sessionDoc != null && !sessionDoc.isEmpty();
+        }
     }
 
     public void updateCoverArt(String pkg, Bitmap art) {
         if (art == null) return;
         boolean changed = false;
         synchronized (lock) {
-            if (pkg == null || pkg.equals(sourcePkg) || sourcePkg.isEmpty() || this.coverArt == null) {
+            boolean sameOwner = pkg != null && !sourcePkg.isEmpty() && pkg.equals(sourcePkg);
+            boolean emptyOwner = sourcePkg.isEmpty() && (protoPkg.isEmpty() || protoPkg.equals(pkg));
+            if (sameOwner || emptyOwner || (pkg != null && pkg.equals(protoPkg) && !playing)) {
                 this.coverArt = art;
                 this.coverVersion++;
                 changed = true;
@@ -610,7 +705,10 @@ public final class DimDataHub {
             if (pkg == null || pkg.equals(sourcePkg) || sourcePkg.isEmpty()) {
                 title = ""; artist = ""; album = ""; playing = false;
                 durationMs = 0L; basePositionMs = 0L; coverArt = null; coverVersion++;
-                genericLyric = ""; cleared = true;
+                sessionDoc = null; sessionDocPkg = ""; sessionDocRawHash = 0;
+                sessionWindowPkg = ""; sessionWindowPrev = ""; sessionWindowCurr = "";
+                sessionWindowTrans = ""; sessionWindowNext = "";
+                genericLyric = ""; genericLyricPkg = ""; cleared = true;
             }
         }
         if (cleared) notifyListeners(false);
@@ -915,7 +1013,12 @@ public final class DimDataHub {
                 estPos = durationMs;
             }
 
-            boolean useProto = protoLastUpdateElapsedMs > 0L
+            boolean sourceMismatchProto = playing
+                    && !sourcePkg.isEmpty()
+                    && !protoPkg.isEmpty()
+                    && !sourcePkg.equals(protoPkg);
+            boolean useProto = !sourceMismatchProto
+                    && protoLastUpdateElapsedMs > 0L
                     && (sourcePkg.isEmpty() || protoPkg.isEmpty() || sourcePkg.equals(protoPkg)
                         || (nowElapsed - protoLastUpdateElapsedMs) < PROTOCOL_FRESH_WINDOW_MS
                         || protoPlaying);
@@ -933,6 +1036,13 @@ public final class DimDataHub {
                 lp = cur.prev; lc = cur.curr; lt = cur.trans; ln = cur.next; lProg = cur.lineProgress;
             } else if (useProto && !protoCurr.isEmpty()) {
                 lp = protoPrev; lc = protoCurr; lt = protoTrans; ln = protoNext;
+            } else if (sessionDoc != null && !sessionDoc.isEmpty()
+                    && (sourcePkg.isEmpty() || sessionDocPkg.isEmpty() || sourcePkg.equals(sessionDocPkg))) {
+                LyricDocModel.Cursor cur = sessionDoc.locate(estPos);
+                lp = cur.prev; lc = cur.curr; lt = cur.trans; ln = cur.next; lProg = cur.lineProgress;
+            } else if (!sessionWindowCurr.isEmpty()
+                    && (sourcePkg.isEmpty() || sessionWindowPkg.isEmpty() || sourcePkg.equals(sessionWindowPkg))) {
+                lp = sessionWindowPrev; lc = sessionWindowCurr; lt = sessionWindowTrans; ln = sessionWindowNext;
             } else if (!genericLyric.isEmpty()) {
                 lc = genericLyric;
             }

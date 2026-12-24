@@ -94,7 +94,6 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     private DimVehicleObserver vehicleObserver;
     private DimQuickBallController quickBall;
     private DimNaviStateReceiver dynamicNaviReceiver;
-    private DimLyricReceiver dynamicLyricReceiver;
     private DimTrafficLightReceiver dynamicTrafficLightReceiver;
     private String loadedThemeId = "";
     private boolean mainHasLyric = true;
@@ -138,6 +137,10 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         if (intent != null && intent.getAction() != null) {
             String action = intent.getAction();
             if (ACTION_AUTO_START.equals(action) || ACTION_START.equals(action)) {
+                if (!DimMediaListenerService.isEnabled(this)) {
+                    LogUtils.w(TAG, "DimMediaListenerService missing on " + action + ", re-enabling");
+                    DimMediaListenerService.ensureEnabled(this);
+                }
                 if (prefs.getUserMode() == DimMode.OFF) {
                     presentationOwner.forceOffNow();
                     if (vehicleObserver != null) vehicleObserver.stop();
@@ -526,19 +529,6 @@ public class DimCastService extends Service implements DimDataHub.Listener {
             dynamicNaviReceiver = null;
         }
         try {
-            if (dynamicLyricReceiver == null) {
-                dynamicLyricReceiver = new DimLyricReceiver();
-                IntentFilter lrcFilter = new IntentFilter();
-                lrcFilter.addAction(DimLyricReceiver.ACTION_LYRIC_UPDATE);
-                lrcFilter.addAction(DimLyricReceiver.ACTION_LYRIC_DOC);
-                lrcFilter.addAction(DimLyricReceiver.ACTION_LYRIC_SYNC);
-                registerReceiver(dynamicLyricReceiver, lrcFilter, DimLyricReceiver.PERMISSION_MEDIACENTER, main);
-            }
-        } catch (Throwable t) {
-            LogUtils.w(TAG, "register dynamicLyricReceiver failed: " + t.getMessage());
-            dynamicLyricReceiver = null;
-        }
-        try {
             if (dynamicTrafficLightReceiver == null) {
                 dynamicTrafficLightReceiver = new DimTrafficLightReceiver();
                 IntentFilter tlFilter = new IntentFilter(DimTrafficLightReceiver.ACTION_AMAP_BROADCAST_SEND);
@@ -555,10 +545,6 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         if (dynamicNaviReceiver != null) {
             try { unregisterReceiver(dynamicNaviReceiver); } catch (Throwable ignored) {}
             dynamicNaviReceiver = null;
-        }
-        if (dynamicLyricReceiver != null) {
-            try { unregisterReceiver(dynamicLyricReceiver); } catch (Throwable ignored) {}
-            dynamicLyricReceiver = null;
         }
         if (dynamicTrafficLightReceiver != null) {
             try { unregisterReceiver(dynamicTrafficLightReceiver); } catch (Throwable ignored) {}
