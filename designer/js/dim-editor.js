@@ -26,19 +26,19 @@ import {
   isAmbientAnimationAllowed,
   isParkVideoAllowed,
   validateDimTheme,
-} from "./dim-schema.js?v=td202612r6";
+} from "./dim-schema.js?v=td202612r7";
 import {
   DIM_WIDGET_BLOCKS,
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
   getShowcasePresetMeta,
-} from "./dim-presets.js?v=td202612r6";
+} from "./dim-presets.js?v=td202612r7";
 import {
   renderDimPreviewPngBytes,
   renderDimToCanvas,
-} from "./dim-preview-renderer.js?v=td202612r6";
-import { buildXtzBlob } from "./xtz-export.js?v=td202612r6";
+} from "./dim-preview-renderer.js?v=td202612r7";
+import { buildXtzBlob } from "./xtz-export.js?v=td202612r7";
 
 function escAttr(val) {
   return String(val ?? "")
@@ -257,6 +257,7 @@ export function initDimEditor(opts = {}) {
   let exporting = false;
   let lastBgTarget = "day";
   let lastRenderToken = 0;
+  let showUnsupportedSignals = false;
 
   const sim = createDefaultSimState();
   const undoStack = [];
@@ -513,7 +514,7 @@ export function initDimEditor(opts = {}) {
       <div class="dim-ed-section">
         <div class="dim-ed-section-head"><span>车机能力积木库</span><span class="dim-ed-tag">点击即加</span></div>
         <div class="dim-ed-widget-grid">
-          ${DIM_WIDGET_BLOCKS.map(
+          ${DIM_WIDGET_BLOCKS.filter((w) => showUnsupportedSignals || w.dcy11Supported !== false).map(
             (w) => `<button type="button" class="dim-ed-widget-card" data-add-widget="${w.key}">
               <div class="dim-ed-widget-top"><span>${escAttr(w.title)}</span><span class="dim-ed-tag">${escAttr(w.tag)}</span></div>
               <div class="dim-ed-widget-desc">${escAttr(w.desc)}</div>
@@ -680,7 +681,7 @@ export function initDimEditor(opts = {}) {
       case "progress":
         return { id, type, x: 640, y: 590, w: 640, h: 10, radius: 5, valueBind: "music.progressPct", min: 0, max: 100, color: "#33FFFFFF", highlightColor: "$accent" };
       case "vehicle_gauge":
-        return { id, type, x: 500, y: 320, w: 170, h: 170, valueBind: "vehicle.rpm", min: 0, max: 7000, size: 36, strokeWidth: 12, format: "RPM", color: "#3394A3B8", highlightColor: "$accent", warnThreshold: 5500, warnDirection: "above", warnColor: "$warn" };
+        return { id, type, x: 500, y: 320, w: 170, h: 170, valueBind: "vehicle.speed", min: 0, max: 220, size: 36, strokeWidth: 12, format: "KM/H", color: "#9994A3B8", highlightColor: "$accent", warnThreshold: 120, warnDirection: "above", warnColor: "$warn" };
       case "spectrum":
         return { id, type, x: 840, y: 492, w: 240, h: 36, color: "#3394A3B8", highlightColor: "$accent", when: { musicActive: true } };
       case "cover_art":
@@ -698,7 +699,7 @@ export function initDimEditor(opts = {}) {
       case "group":
         return { id, type, x: 620, y: 470, w: 680, h: 110, background: "$pillBg", borderColor: "$pillBorder", borderWidth: 2, radius: 22, children: [] };
       default:
-        return { id, type: "text", x: 680, y: 420, w: 560, h: 38, size: 24, bind: "{{vehicle.driveModeLabel}} · {{vehicle.gear}}档", color: "$text", align: "center" };
+        return { id, type: "text", x: 680, y: 420, w: 560, h: 38, size: 24, bind: "{{vehicle.driveModeLabel}} · {{vehicle.speed}} km/h", color: "$text", align: "center" };
     }
   }
 
@@ -891,27 +892,30 @@ export function initDimEditor(opts = {}) {
         </div>
       </div>
       <details class="dim-ed-sim-more" style="margin-top:6px;">
-        <summary style="cursor:pointer;font-size:12px;color:#94a3b8;">展开 Phase 3–6 全量车况模拟（车灯 / 门窗锁 / 胎压 / HVAC / 告警 / 座椅 / TSR / 手动档）</summary>
+        <summary style="cursor:pointer;font-size:12px;color:#94a3b8;">展开 820A 实车可用车况模拟（门窗 / 胎压 / HVAC / 告警 / 座椅 / TSR）</summary>
         <div class="dim-ed-sim-grid" style="margin-top:6px;">
-          <label class="dim-ed-check"><input type="checkbox" id="simLeftTurn" ${sim.lightLeftTurn ? "checked" : ""}/>左转</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simRightTurn" ${sim.lightRightTurn ? "checked" : ""}/>右转</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simHazard" ${sim.hazard ? "checked" : ""}/>双闪</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simHighBeam" ${sim.lightHighBeam ? "checked" : ""}/>远光</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simLowBeam" ${sim.lightLowBeam ? "checked" : ""}/>近光</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simPosLamp" ${sim.lightPosition ? "checked" : ""}/>示廓</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simFogF" ${sim.lightFogFront ? "checked" : ""}/>前雾</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simFogR" ${sim.lightFogRear ? "checked" : ""}/>后雾</label>
+          ${showUnsupportedSignals ? `
+          <label class="dim-ed-check"><input type="checkbox" id="simLeftTurn" ${sim.lightLeftTurn ? "checked" : ""}/>左转[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simRightTurn" ${sim.lightRightTurn ? "checked" : ""}/>右转[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simHazard" ${sim.hazard ? "checked" : ""}/>双闪[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simHighBeam" ${sim.lightHighBeam ? "checked" : ""}/>远光[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simLowBeam" ${sim.lightLowBeam ? "checked" : ""}/>近光[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simPosLamp" ${sim.lightPosition ? "checked" : ""}/>示廓[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simFogF" ${sim.lightFogFront ? "checked" : ""}/>前雾[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simFogR" ${sim.lightFogRear ? "checked" : ""}/>后雾[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simLocked" ${sim.allLocked ? "checked" : ""}/>已落锁[无源]</label>
+          <label class="dim-ed-check"><input type="checkbox" id="simBelt" ${sim.beltUnbuckled ? "checked" : ""}/>未系带[无源]</label>
+          <div class="dim-ed-field"><label>AutoHold[无源]</label><select id="simAutoHold"><option value="-1" ${sim.autoHold===-1?"selected":""}>未知/无源</option><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
+          <div class="dim-ed-field"><label>手动档[无源]</label><select id="simManualGear">${["", "1", "2", "3", "4", "5", "6", "7", "8"].map((g) => `<option value="${g}" ${sim.gear===g?"selected":""}>${g ? "M"+g : "自动"}</option>`).join("")}</select></div>
+          ` : ""}
           <label class="dim-ed-check"><input type="checkbox" id="simDoorOpen" ${sim.doorOpen ? "checked" : ""}/>车门开</label>
           <label class="dim-ed-check"><input type="checkbox" id="simWinOpen" ${sim.windowOpen ? "checked" : ""}/>车窗开</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simLocked" ${sim.allLocked ? "checked" : ""}/>已落锁</label>
           <label class="dim-ed-check"><input type="checkbox" id="simSunroof" ${sim.sunroofOpen ? "checked" : ""}/>天窗开</label>
-          <label class="dim-ed-check"><input type="checkbox" id="simBelt" ${sim.beltUnbuckled ? "checked" : ""}/>未系带</label>
           <label class="dim-ed-check"><input type="checkbox" id="simCharge" ${sim.chargeConnected ? "checked" : ""}/>充电枪</label>
           <label class="dim-ed-check"><input type="checkbox" id="simWarn" ${sim.warnCoolantHigh ? "checked" : ""}/>水温警</label>
           <label class="dim-ed-check"><input type="checkbox" id="simHdc" ${sim.hdc ? "checked" : ""}/>HDC</label>
           <label class="dim-ed-check"><input type="checkbox" id="simSteerHeat" ${sim.steeringHeat ? "checked" : ""}/>盘热</label>
           <label class="dim-ed-check"><input type="checkbox" id="simSpeeding" ${sim.speeding ? "checked" : ""}/>超速</label>
-          <div class="dim-ed-field"><label>AutoHold</label><select id="simAutoHold"><option value="-1" ${sim.autoHold===-1?"selected":""}>未知/无源</option><option value="0" ${sim.autoHold===0?"selected":""}>关</option><option value="1" ${sim.autoHold===1?"selected":""}>待命</option><option value="2" ${sim.autoHold===2?"selected":""}>保持</option></select></div>
           <div class="dim-ed-field"><label>ESC</label><select id="simEsc"><option value="正常" ${sim.escMode==="正常"?"selected":""}>正常</option><option value="运动" ${sim.escMode==="运动"?"selected":""}>运动</option><option value="关闭" ${sim.escMode==="关闭"?"selected":""}>关闭</option></select></div>
           <div class="dim-ed-field"><label>WPC</label><select id="simWpc"><option value="-1" ${sim.wpcState===-1?"selected":""}>未探测</option><option value="0" ${sim.wpcState===0?"selected":""}>待机</option><option value="1" ${sim.wpcState===1?"selected":""}>充电中</option><option value="2" ${sim.wpcState===2?"selected":""}>充满</option><option value="3" ${sim.wpcState===3?"selected":""}>异物警</option></select></div>
           <div class="dim-ed-field"><label>TSR限速</label><input type="number" id="simSpeedLim" min="0" max="150" value="${escAttr(sim.speedLimit??0)}"/></div>
@@ -921,7 +925,6 @@ export function initDimEditor(opts = {}) {
           <div class="dim-ed-field"><label>主风档</label><input type="number" id="simSeatVD" min="0" max="4" value="${escAttr(sim.seatVentDriver??0)}"/></div>
           <div class="dim-ed-field"><label>AQI内</label><input type="number" id="simAqiIn" min="0" max="500" value="${escAttr(sim.aqiIndoor??16)}"/></div>
           <div class="dim-ed-field"><label>空调温</label><input type="number" id="simHvacT" min="16" max="32" step="0.5" value="${escAttr(sim.hvacTempDriver??22)}"/></div>
-          <div class="dim-ed-field"><label>手动档</label><select id="simManualGear">${["", "1", "2", "3", "4", "5", "6", "7", "8"].map((g) => `<option value="${g}" ${sim.gear===g?"selected":""}>${g ? "M"+g : "自动"}</option>`).join("")}</select></div>
         </div>
       </details>
     `;
@@ -1320,8 +1323,15 @@ export function initDimEditor(opts = {}) {
     const isCover = target.type === "cover_art";
     const fontKeys = Object.keys(model.fonts || {});
 
+    const visibleTokens = DIM_TOKENS.filter((t) => showUnsupportedSignals || t.dcy11Supported !== false);
+    const visibleValueBinds = VALUE_BIND_OPTIONS.filter(
+      (t) => showUnsupportedSignals || t.dcy11Supported !== false || target.valueBind === t.key,
+    );
+    const visibleWhenFields = WHEN_BOOL_FIELDS.filter(
+      (f) => showUnsupportedSignals || f.dcy11Supported !== false || (target.when && Object.prototype.hasOwnProperty.call(target.when, f.key)),
+    );
     const groupedTokens = {};
-    for (const t of DIM_TOKENS) {
+    for (const t of visibleTokens) {
       if (!groupedTokens[t.group]) groupedTokens[t.group] = [];
       groupedTokens[t.group].push(t);
     }
@@ -1406,7 +1416,7 @@ export function initDimEditor(opts = {}) {
                    ? `<div class="dim-ed-field"><label>绑定模板 (bind)</label><textarea id="dpBind" rows="2">${escAttr(target.bind || "")}</textarea></div>
                       <div class="dim-ed-field">
                         <select id="dpTokenPick">
-                          <option value="">＋ 插入车机变量（共 ${DIM_TOKENS.length} 个）…</option>
+                          <option value="">＋ 插入车机变量（共 ${visibleTokens.length} 个${showUnsupportedSignals ? "，含无源兼容项" : ""}）…</option>
                           ${Object.entries(groupedTokens)
                             .map(
                               ([grp, items]) =>
@@ -1416,7 +1426,8 @@ export function initDimEditor(opts = {}) {
                             )
                             .join("")}
                         </select>
-                      </div>`
+                      </div>
+                      <label class="dim-ed-check" style="margin-top:4px;font-size:11px;color:#94a3b8;"><input type="checkbox" id="dpToggleUnsupported" ${showUnsupportedSignals ? "checked" : ""}/> 显示未在 820A 核实的兼容变量</label>`
                    : ""
                }
                ${
@@ -1439,9 +1450,10 @@ export function initDimEditor(opts = {}) {
                  isGaugeOrProg
                    ? `<div class="dim-ed-field"><label>数值源 (valueBind)</label>
                         <select id="dpValBind">
-                          ${VALUE_BIND_OPTIONS.map((t) => `<option value="${t.key}" ${target.valueBind === t.key ? "selected" : ""}>${escAttr(t.label)} (${t.key})</option>`).join("")}
+                          ${visibleValueBinds.map((t) => `<option value="${t.key}" ${target.valueBind === t.key ? "selected" : ""}>${escAttr(t.label)} (${t.key})</option>`).join("")}
                         </select>
                       </div>
+                      <label class="dim-ed-check" style="margin-top:2px;font-size:11px;color:#94a3b8;"><input type="checkbox" id="dpToggleUnsupported" ${showUnsupportedSignals ? "checked" : ""}/> 显示未在 820A 核实的兼容变量</label>
                       <div class="dim-ed-grid-2">
                         <div class="dim-ed-field"><label>最小值 min</label><input id="dpMin" type="number" value="${escAttr(target.min ?? 0)}"/></div>
                         <div class="dim-ed-field"><label>最大值 max</label><input id="dpMax" type="number" value="${escAttr(target.max ?? 100)}"/></div>
@@ -1489,15 +1501,20 @@ export function initDimEditor(opts = {}) {
       <div class="dim-ed-section">
         <div class="dim-ed-section-head"><span>显示条件 (when · 三态无损)</span></div>
         <div class="dim-ed-when-grid">
-          ${WHEN_BOOL_FIELDS.map((f) => `<div class="dim-ed-when-row"><span>${escAttr(f.label)}</span>${triSel(`dw_${f.key}`, target.when?.[f.key])}</div>`).join("")}
+          ${visibleWhenFields.map((f) => `<div class="dim-ed-when-row"><span>${escAttr(f.label)}</span>${triSel(`dw_${f.key}`, target.when?.[f.key])}</div>`).join("")}
         </div>
+        <label class="dim-ed-check" style="margin-top:4px;font-size:11px;color:#94a3b8;"><input type="checkbox" id="dwToggleUnsupported" ${showUnsupportedSignals ? "checked" : ""}/> 显示未在 820A 核实的兼容条件与积木</label>
         <div class="dim-ed-grid-2">
-          <div class="dim-ed-field"><label>档位限制 (gear)</label>
-            <select id="dw_gear">
-              ${GEAR_OPTIONS.map((g) => `<option value="${escAttr(g.value)}" ${(target.when?.gear || "") === g.value ? "selected" : ""}>${escAttr(g.label)}</option>`).join("")}
-              ${target.when?.gear && !GEAR_OPTIONS.some((g) => g.value === target.when.gear) ? `<option value="${escAttr(target.when.gear)}" selected>${escAttr(target.when.gear)}</option>` : ""}
-            </select>
-          </div>
+          ${
+            showUnsupportedSignals || target.when?.gear
+              ? `<div class="dim-ed-field"><label>档位限制 [820A无源]</label>
+                   <select id="dw_gear">
+                     ${GEAR_OPTIONS.map((g) => `<option value="${escAttr(g.value)}" ${(target.when?.gear || "") === g.value ? "selected" : ""}>${escAttr(g.label)}</option>`).join("")}
+                     ${target.when?.gear && !GEAR_OPTIONS.some((g) => g.value === target.when.gear) ? `<option value="${escAttr(target.when.gear)}" selected>${escAttr(target.when.gear)}</option>` : ""}
+                   </select>
+                 </div>`
+              : ""
+          }
           <div class="dim-ed-field"><label>驾驶模式 (逗号分隔)</label><input id="dw_driveMode" value="${escAttr(target.when?.driveMode || "")}" placeholder="SPORT,POWER"/></div>
         </div>
       </div>
@@ -1558,6 +1575,14 @@ export function initDimEditor(opts = {}) {
     pane.querySelectorAll("[data-fmt]").forEach((b) => {
       b.addEventListener("click", () => { target.format = b.getAttribute("data-fmt"); renderAll(); notifyDirty(); });
     });
+    pane.querySelector("#dpToggleUnsupported")?.addEventListener("change", (e) => {
+      showUnsupportedSignals = Boolean(e.target.checked);
+      renderAll();
+    });
+    pane.querySelector("#dwToggleUnsupported")?.addEventListener("change", (e) => {
+      showUnsupportedSignals = Boolean(e.target.checked);
+      renderAll();
+    });
     pane.querySelector("#dpTokenPick")?.addEventListener("change", (e) => {
       if (!e.target.value) return;
       target.bind = `${target.bind || ""}${e.target.value}`;
@@ -1579,13 +1604,18 @@ export function initDimEditor(opts = {}) {
     const mergeWhen = () => {
       const next = { ...(target.when || {}) };
       for (const f of WHEN_BOOL_FIELDS) {
-        const val = pane.querySelector(`#dw_${f.key}`)?.value || "";
+        const selEl = pane.querySelector(`#dw_${f.key}`);
+        if (!selEl) continue;
+        const val = selEl.value || "";
         if (val === "true") next[f.key] = true;
         else if (val === "false") next[f.key] = false;
         else delete next[f.key];
       }
-      const g = pane.querySelector("#dw_gear")?.value || "";
-      if (g) next.gear = g; else delete next.gear;
+      const gearEl = pane.querySelector("#dw_gear");
+      if (gearEl) {
+        const g = gearEl.value || "";
+        if (g) next.gear = g; else delete next.gear;
+      }
       const dm = (pane.querySelector("#dw_driveMode")?.value || "").trim();
       if (dm) next.driveMode = dm; else delete next.driveMode;
       if (Object.keys(next).length) target.when = next;

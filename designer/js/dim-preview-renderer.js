@@ -16,7 +16,7 @@ import {
   isWarnActive,
   matchesCondition,
   resolveThemeColor,
-} from "./dim-schema.js?v=td202612r6";
+} from "./dim-schema.js?v=td202612r7";
 
 export function argbToCss(hex, fallback = "transparent") {
   if (!hex || !String(hex).startsWith("#")) return fallback;

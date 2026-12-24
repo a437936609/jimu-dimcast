@@ -22,6 +22,22 @@ VALID_TYPES = {
     "cover_art", "lyric", "progress", "vehicle_gauge", "spectrum", "navi_arrow", "map", "group",
 }
 HEX_COLOR_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+TPL_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
+DCY11_UNSUPPORTED_TOKENS = {
+    "vehicle.gear", "vehicle.rpm", "vehicle.coolantTemp", "vehicle.handbrake",
+    "vehicle.allLocked", "vehicle.lockLabel", "vehicle.tripDistDayKm", "vehicle.oilTemp",
+    "vehicle.acceleratorPct", "vehicle.brakePct", "vehicle.steeringAngle", "vehicle.accel",
+    "vehicle.engineState", "vehicle.beltDriver", "vehicle.beltPassenger", "vehicle.beltUnbuckled",
+    "vehicle.lightLeftTurn", "vehicle.lightRightTurn", "vehicle.hazard", "vehicle.lightHighBeam",
+    "vehicle.lightLowBeam", "vehicle.lightPosition", "vehicle.lightFogFront", "vehicle.lightFogRear",
+    "vehicle.autoHold", "vehicle.tripDistEleKm", "vehicle.tripDistFuelKm",
+    "vehicle.passengerOccupied", "vehicle.beltRow2Left", "vehicle.beltRow2Center", "vehicle.beltRow2Right",
+}
+DCY11_UNSUPPORTED_WHEN = {
+    "beltUnbuckled", "lightLeftTurn", "lightRightTurn", "hazard",
+    "lightHighBeam", "lightLowBeam", "lightPosition", "lightFogFront", "lightFogRear",
+    "autoHold", "handbrake", "allLocked", "engineRunning", "turnLeft", "turnRight", "gear",
+}
 
 
 def load_geometry_zones():
@@ -141,6 +157,23 @@ def check_layers(
                 errors.append(f"{mode_name}/{lid}: unsafe asset path '{src}'")
             elif norm_src not in prefix_assets:
                 errors.append(f"{mode_name}/{lid}: missing referenced asset '{src}'")
+        bind_str = layer.get("bind")
+        if isinstance(bind_str, str) and "{{" in bind_str:
+            for m in TPL_RE.finditer(bind_str):
+                tok = m.group(1)
+                if tok in DCY11_UNSUPPORTED_TOKENS:
+                    warnings.append(f"{mode_name}/{lid}: token '{{{{{tok}}}}}' is unavailable/stub/zero on 820A DCY11-753")
+        vb_raw = str(layer.get("valueBind", "") or "").strip()
+        if vb_raw:
+            vb = re.sub(r"^\{\{|\}\}$", "", vb_raw).strip()
+            if vb in DCY11_UNSUPPORTED_TOKENS:
+                warnings.append(f"{mode_name}/{lid}: valueBind '{vb}' is unavailable/stub/zero on 820A DCY11-753")
+        for cond_label in ("when", "warnWhen"):
+            cond_obj = layer.get(cond_label)
+            if isinstance(cond_obj, dict):
+                for wk in cond_obj:
+                    if wk in DCY11_UNSUPPORTED_WHEN:
+                        warnings.append(f"{mode_name}/{lid}: {cond_label}.{wk} is unavailable/stub on 820A DCY11-753")
         lx = origin_x + safe_int(layer.get("x"), 0)
         ly = origin_y + safe_int(layer.get("y"), 0)
         lw = safe_int(layer.get("w"), 0)

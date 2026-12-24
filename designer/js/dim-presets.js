@@ -2,17 +2,17 @@
  * 领克 820A 仪表 DIM 预设模板与「车机能力积木库」。
  * 全部默认坐标均已避开原车 A/H 实底区并贴合 1920×720 中央主视区。
  */
-import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r6";
+import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r7";
 import {
   SHOWCASE_PRESET_META,
   createShowcasePresetByKey,
   getShowcasePresetMeta as getS1PresetMeta,
-} from "./dim-presets-showcase.js?v=td202612r6";
+} from "./dim-presets-showcase.js?v=td202612r7";
 import {
   SHOWCASE_S2_META,
   createS2PresetByKey,
   getS2PresetMeta,
-} from "./dim-presets-s2.js?v=td202612r6";
+} from "./dim-presets-s2.js?v=td202612r7";
 
 export { SHOWCASE_PRESET_META, SHOWCASE_S2_META, getS2PresetMeta };
 
@@ -288,21 +288,21 @@ export function createPresetTelemetry() {
       alpha: 0.78,
     },
     {
-      id: "gauge_rpm",
+      id: "gauge_speed",
       type: "vehicle_gauge",
       x: 500,
       y: 314,
       w: 170,
       h: 170,
-      valueBind: "vehicle.rpm",
+      valueBind: "vehicle.speed",
       min: 0,
-      max: 7000,
+      max: 220,
       size: 38,
       strokeWidth: 12,
-      format: "RPM",
-      color: "#3394A3B8",
+      format: "KM/H",
+      color: "#9994A3B8",
       highlightColor: "$accent",
-      warnThreshold: 5500,
+      warnThreshold: 120,
       warnDirection: "above",
       warnColor: "$warn",
     },
@@ -321,7 +321,7 @@ export function createPresetTelemetry() {
     {
       id: "status_strip",
       type: "text",
-      bind: "{{vehicle.driveModeLabel}} · {{vehicle.gear}}档 · 车外 {{vehicle.tempAmbient}}℃ · 车内AQI {{vehicle.aqiIndoor}}",
+      bind: "{{vehicle.driveModeLabel}} · {{vehicle.speed}} km/h · 车外 {{vehicle.tempAmbient}}℃ · 车内AQI {{vehicle.aqiIndoor}}",
       x: 680,
       y: 410,
       w: 560,
@@ -508,26 +508,26 @@ export const DIM_WIDGET_BLOCKS = [
     }),
   },
   {
-    key: "gauge_rpm",
-    title: "转速弧表（5500红区）",
+    key: "gauge_speed",
+    title: "车速弧表（120超速红区）",
     tag: "动力",
-    desc: "超过 5500 RPM 自动切换告警色 $warn",
+    desc: "超过 120 km/h 自动切换告警色 $warn",
     build: (seq) => ({
-      id: `rpm_gauge_${seq}`,
+      id: `spd_gauge_${seq}`,
       type: "vehicle_gauge",
       x: 500,
       y: 318,
       w: 168,
       h: 168,
-      valueBind: "vehicle.rpm",
+      valueBind: "vehicle.speed",
       min: 0,
-      max: 7000,
+      max: 220,
       size: 36,
       strokeWidth: 12,
-      format: "RPM",
-      color: "#3394A3B8",
+      format: "KM/H",
+      color: "#9994A3B8",
       highlightColor: "$accent",
-      warnThreshold: 5500,
+      warnThreshold: 120,
       warnDirection: "above",
       warnColor: "$warn",
     }),
@@ -658,7 +658,7 @@ export const DIM_WIDGET_BLOCKS = [
     build: (seq) => ({
       id: `dm_badge_${seq}`,
       type: "text",
-      bind: "{{vehicle.driveModeLabel}} // {{vehicle.gear}}",
+      bind: "{{vehicle.driveModeLabel}}",
       x: 1180,
       y: 304,
       w: 240,
@@ -738,9 +738,10 @@ export const DIM_WIDGET_BLOCKS = [
   },
   {
     key: "lights_strip",
-    title: "车灯状态指示条",
+    title: "车灯状态指示条 [820A无源]",
     tag: "车灯",
-    desc: "转向/双闪/远近光/前后雾灯实时状态",
+    dcy11Supported: false,
+    desc: "820A DCY11 无直控车灯源，仅作跨固件兼容",
     build: (seq) => ({
       id: `lights_${seq}`, type: "group", x: 640, y: 270, w: 640, h: 40,
       background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1, radius: 20,

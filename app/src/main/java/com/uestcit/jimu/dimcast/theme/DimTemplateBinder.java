@@ -345,6 +345,16 @@ public final class DimTemplateBinder {
                 return snap.naviCameraSpeed;
             case "navi.sapaDistM":
                 return snap.naviSapaDistM;
+            case "navi.trafficLightCount":
+                return snap.naviTrafficLightCount;
+            case "navi.trafficLightStatus":
+                return snap.naviTrafficLightStatus;
+            case "navi.trafficLightDir":
+                return snap.naviTrafficLightDir;
+            case "navi.trafficLightSeconds":
+                return snap.naviTrafficLightSeconds;
+            case "navi.trafficLightWaitRound":
+                return snap.naviTrafficLightWaitRound;
             default:
                 try {
                     return Float.parseFloat(lookup(k, snap));
@@ -385,6 +395,12 @@ public final class DimTemplateBinder {
             case "navi.sapaName": return snap.naviSapaName;
             case "navi.sapaDistM": return snap.naviSapaDistM > 0 ? String.valueOf(snap.naviSapaDistM) : "";
             case "navi.laneCount": return snap.naviLaneEnabled && snap.naviLaneCount > 0 ? String.valueOf(snap.naviLaneCount) : "";
+            case "navi.trafficLightCount": return snap.naviTrafficLightCount > 0 ? String.valueOf(snap.naviTrafficLightCount) : "";
+            case "navi.trafficLightStatus": return snap.naviTrafficLightStatus >= 0 ? String.valueOf(snap.naviTrafficLightStatus) : "";
+            case "navi.trafficLightDir": return snap.naviTrafficLightCount > 0 ? String.valueOf(snap.naviTrafficLightDir) : "";
+            case "navi.trafficLightSeconds": return snap.naviTrafficLightSeconds > 0 ? String.valueOf(snap.naviTrafficLightSeconds) : "";
+            case "navi.trafficLightWaitRound": return snap.naviTrafficLightWaitRound > 0 ? String.valueOf(snap.naviTrafficLightWaitRound) : "";
+            case "navi.trafficLightsJson": return snap.naviTrafficLightsJson;
             case "vehicle.speed": return formatInt(snap.speedKmh);
             case "vehicle.gear": return snap.gear;
             case "vehicle.driveMode": return snap.driveMode;

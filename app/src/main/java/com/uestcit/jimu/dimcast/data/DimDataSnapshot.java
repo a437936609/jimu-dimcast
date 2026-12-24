@@ -42,6 +42,12 @@ public final class DimDataSnapshot {
     public final boolean naviLaneEnabled;
     public final int naviLaneCount;
     public final String naviLaneIcons;
+    public final int naviTrafficLightCount;
+    public final int naviTrafficLightStatus; // -1=none, 0=red, 1=green, 2=greenAlt
+    public final int naviTrafficLightDir;    // 0=none, 1=left, 2=straight, 3=right, 4=uturn
+    public final int naviTrafficLightSeconds;
+    public final int naviTrafficLightWaitRound;
+    public final String naviTrafficLightsJson;
 
     public final boolean nightMode;
     /** {@code Float.NaN} when vehicle speed is unknown/unavailable (fails closed in safety gate). */
@@ -219,6 +225,12 @@ public final class DimDataSnapshot {
         this.naviLaneEnabled = b.naviLaneEnabled;
         this.naviLaneCount = Math.max(0, b.naviLaneCount);
         this.naviLaneIcons = safe(b.naviLaneIcons);
+        this.naviTrafficLightCount = Math.max(0, b.naviTrafficLightCount);
+        this.naviTrafficLightStatus = b.naviTrafficLightStatus;
+        this.naviTrafficLightDir = b.naviTrafficLightDir;
+        this.naviTrafficLightSeconds = b.naviTrafficLightSeconds;
+        this.naviTrafficLightWaitRound = Math.max(0, b.naviTrafficLightWaitRound);
+        this.naviTrafficLightsJson = safe(b.naviTrafficLightsJson);
         this.nightMode = b.nightMode;
         this.speedKmh = Float.isFinite(b.speedKmh) ? Math.max(0f, b.speedKmh) : Float.NaN;
         this.gear = safe(b.gear);
@@ -508,6 +520,12 @@ public final class DimDataSnapshot {
         public int naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec, naviTurnId;
         public int naviCameraType, naviCameraDistM, naviCameraSpeed, naviSapaDistM, naviLaneCount;
         public boolean naviLaneEnabled;
+        public int naviTrafficLightCount;
+        public int naviTrafficLightStatus = -1;
+        public int naviTrafficLightDir;
+        public int naviTrafficLightSeconds = -1;
+        public int naviTrafficLightWaitRound;
+        public String naviTrafficLightsJson = "";
         public boolean nightMode;
         public float speedKmh = Float.NaN;
         public String gear = "", driveMode = "", driveModeLabel = "";
@@ -592,6 +610,16 @@ public final class DimDataSnapshot {
             this.naviCameraType = camType; this.naviCameraDistM = camDist; this.naviCameraSpeed = camSpd;
             this.naviSapaName = sapaName; this.naviSapaDistM = sapaDist;
             this.naviLaneEnabled = laneEn; this.naviLaneCount = laneCnt; this.naviLaneIcons = laneIcons;
+            return this;
+        }
+
+        public Builder trafficLights(int count, int status, int dir, int seconds, int waitRound, String json) {
+            this.naviTrafficLightCount = Math.max(0, count);
+            this.naviTrafficLightStatus = status;
+            this.naviTrafficLightDir = (dir >= 0 && dir <= 4) ? dir : 0;
+            this.naviTrafficLightSeconds = seconds;
+            this.naviTrafficLightWaitRound = Math.max(0, waitRound);
+            this.naviTrafficLightsJson = json == null ? "" : json;
             return this;
         }
 

@@ -33,16 +33,21 @@ public class DimPresentationOwnerTest {
     }
 
     @Test
-    public void heartbeat_reassertsSlowOnlyWhenDisplayPresentButNotReady() {
+    public void heartbeat_reassertsSlowWhenDisplayPresentRegardlessOfReady() {
         assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, false, FAST, FAST, SLOW));
         assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, false, SLOW - 1L, FAST, SLOW));
         assertTrue(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, false, SLOW, FAST, SLOW));
+
+        // Ready=true must NOT silence keep-alive: MCU can drop mux while Android Display 1 still paints
+        assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, SLOW - 1L, FAST, SLOW));
+        assertTrue(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, SLOW, FAST, SLOW));
     }
 
     @Test
-    public void heartbeat_silentInSteadyStateWhenBothReady() {
+    public void heartbeat_keepAliveEvenInSteadyStateWhenBothReady() {
         assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, 0L, FAST, SLOW));
         assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, FAST, FAST, SLOW));
-        assertFalse(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, SLOW * 10L, FAST, SLOW));
+        assertTrue(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, SLOW, FAST, SLOW));
+        assertTrue(DimPresentationOwner.shouldReassertSwitchOnHeartbeat(true, true, SLOW * 10L, FAST, SLOW));
     }
 }

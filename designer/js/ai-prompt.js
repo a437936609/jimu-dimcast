@@ -4,8 +4,8 @@
  * - 3 套可直接复制的 AI Prompt（全套策划 / 生图模板 / AI 编程助手）
  * - 可下载的 lynkco-theme-ai-guide.md 与 lynkco-theme-slots.json
  */
-import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612r6";
-import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612r6";
+import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612r7";
+import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612r7";
 
 export const AI_PROMPTS = {
   midjourney: `=== ① 领克 820A 仪表盘背景（1920×720 · 超宽 8:3）===
@@ -303,8 +303,9 @@ ${proSections}
 - **体积与安全上限**：\`dim-theme.json\` ≤ ${DIM_LIMITS.maxJsonBytes / 1024} KB；图片 ≤ ${DIM_LIMITS.maxImageBytes / 1048576} MB；字体（TTF/OTF）≤ ${DIM_LIMITS.maxFontBytes / 1048576} MB；驻车循环视频（MP4）≤ ${DIM_LIMITS.maxVideoBytes / 1048576} MB；严禁 \`..\` 与绝对路径。
 - **弧形安全区**：主视区建议 \`x: 480..1440, y: 290..595\`（A/H 为实底遮挡，B–G 为半透/文字参考，具体路径与 8 细节子区见 \`data/dim-geometry.json\`）。
 - **支持图层（${DIM_LAYER_TYPES.length} 类）**：${DIM_LAYER_TYPES.map((t) => `\`${t.type}\`（${t.label}）`).join(" / ")}。
-- **可用变量（共 ${DIM_TOKENS.length} 个 \`{{token}}\`）**：${DIM_TOKENS.map((t) => `\`${t.key}\`${t.numeric ? "*" : ""}${t.dcy11Supported === false ? "(820A无源)" : ""}`).join("、")}（带 \`*\` 可作 \`valueBind\`）。
-- **820A（DCY11-753）实车单位与可用性**：\`tripDistKm\` 已由米换算为 km，\`tripDurationSec\` 已由毫秒换算为秒，\`tripFuel\`/\`tripEle\` 为本次总升数 \`L\`/总 \`kWh\`（非百公里均耗）；\`gear\`/\`rpm\`/\`handbrake\`/\`oilTemp\`/\`coolantTemp\`/\`lockLabel\`/\`light*\`/\`autoHold\`/\`acceleratorPct\`/\`brakePct\`/\`belt*\`/\`engineState\` 在 DCY11-753 上为无源或 AOSP \`mTimestamp=0\` 假桩值（\`dimcast ≥1.6.0\` 已过滤为空/\`NaN\`），设计主题须确保缺省时不留悬空分隔符；\`ignitionState\` 的 \`行驶\` 来自 \`USAGE_MODE_STATUS=13\`，静止挂 P 就绪态亦如此。
+- **推荐可用变量（共 ${DIM_TOKENS.filter((t) => t.dcy11Supported !== false).length} 个 \`{{token}}\`，820A 实车核实或 PHEV 兼容）**：${DIM_TOKENS.filter((t) => t.dcy11Supported !== false).map((t) => `\`${t.key}\`${t.numeric ? "*" : ""}`).join("、")}（带 \`*\` 可作 \`valueBind\`）。
+- **禁止默认绑定 · 820A（DCY11-753）无源/假桩/恒0 变量（共 ${DIM_TOKENS.filter((t) => t.dcy11Supported === false).length} 个）**：${DIM_TOKENS.filter((t) => t.dcy11Supported === false).map((t) => `\`${t.key}\``).join("、")}——实车上已过滤为空/\`NaN\` 或恒 \`0\`，**切勿作为核心表盘、进度条或封面主打数据**。
+- **820A（DCY11-753）实车单位与可用性**：\`tripDistKm\` 已由米换算为 km，\`tripDurationSec\` 已由毫秒换算为秒，\`tripFuel\`/\`tripEle\` 为本次总升数 \`L\`/总 \`kWh\`（非百公里均耗）；设计主题须确保缺省时不留悬空分隔符；\`ignitionState\` 的 \`行驶\` 来自 \`USAGE_MODE_STATUS=13\`，静止挂 P 就绪态亦如此。
 - **安全硬门禁**：\`parkVideoSrc\` 与旋转/频谱动画仅在 P 档静止（\`speed ≤ 0.5 km/h\`）下运行。
 `;
 }

@@ -49,20 +49,23 @@
         "alpha": 0.75
       },
       {
-        "id": "gauge_rpm",
+        "id": "gauge_speed",
         "type": "vehicle_gauge",
         "x": 500,
         "y": 318,
         "w": 170,
         "h": 170,
-        "valueBind": "vehicle.rpm",
+        "valueBind": "vehicle.speed",
         "min": 0,
-        "max": 7000,
+        "max": 220,
         "size": 38,
         "strokeWidth": 12,
-        "format": "RPM",
-        "color": "#3394A3B8",
-        "highlightColor": "$accent"
+        "format": "KM/H",
+        "color": "#9994A3B8",
+        "highlightColor": "$accent",
+        "warnThreshold": 120,
+        "warnDirection": "above",
+        "warnColor": "$warn"
       },
       {
         "id": "clock",
@@ -79,7 +82,7 @@
       {
         "id": "status_strip",
         "type": "text",
-        "bind": "{{vehicle.driveModeLabel}} · {{vehicle.gear}}档 · 车外 {{vehicle.tempAmbient}}℃",
+        "bind": "{{vehicle.driveModeLabel}} · {{vehicle.speed}} km/h · 车外 {{vehicle.tempAmbient}}℃",
         "x": 680,
         "y": 416,
         "w": 560,

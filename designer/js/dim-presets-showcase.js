@@ -5,7 +5,7 @@
  *   - 0 个 A/H 实底区碰撞，且 0 个 B–G 参考区重叠
  *   - 覆盖全部 13 类图层、日夜双底图、封面柔焦、驻车视频（P 档门禁）、开源 AOSP 字体、driveModeTokens 与 viewport 开窗
  */
-import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r6";
+import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r7";
 
 function clone(o) {
   return JSON.parse(JSON.stringify(o));
@@ -18,15 +18,15 @@ export const SHOWCASE_PRESET_META = [
     label: "瑞士腕表（珐琅/黑曜双面）",
     desc: "北欧/瑞士轻奢机械表盘 · 日夜双底图 + 衬线字体 + 双弧表 + TightBounds 叠层",
     assets: ["assets/bg_swiss_day.jpg", "assets/bg_swiss_night.jpg", "assets/font_serif.ttf"],
-    simDefaults: { scenario: "park_show", driveModeLabel: "COMFORT", rpm: 820, rangeKm: 468, fuelPct: 78, tempAmbient: 21 },
+    simDefaults: { scenario: "park_show", driveModeLabel: "COMFORT", speedKmh: 0, rangeKm: 468, fuelPct: 78, tempAmbient: 21 },
   },
   {
     key: "gt_cockpit",
     themeId: "gtcockpit",
     label: "GT 赛道遥测舱（4连弧表+胎压）",
-    desc: "硬核竞技遥测座舱 · 4 连阈值红区弧表 + 3 层嵌套 TPMS + 油门/刹车进度 + TSR 超速告警",
+    desc: "硬核竞技遥测座舱 · 4 连阈值弧表（油耗/里程/车速/油量）+ 3 层嵌套 TPMS + 行程能耗条 + TSR 超速告警",
     assets: ["assets/bg_gt_cockpit.jpg", "assets/bg_gt_cockpit_night.jpg", "assets/font_cond.ttf"],
-    simDefaults: { scenario: "drive_cruise", gear: "D", speedKmh: 96, rpm: 5820, oilTemp: 112, coolantTemp: 94, fuelPct: 64, rangeKm: 328, driveModeLabel: "SPORT+", acceleratorPct: 72, brakePct: 0, speedLimit: 80, speeding: true, escMode: "SPORT" },
+    simDefaults: { scenario: "drive_cruise", speedKmh: 96, avgFuel: 8.6, tripFuel: 2.8, tripDistKm: 32.6, fuelPct: 64, rangeKm: 328, driveModeLabel: "SPORT+", speedLimit: 80, speeding: true, escMode: "SPORT" },
   },
   {
     key: "aero_hud",
@@ -34,7 +34,7 @@ export const SHOWCASE_PRESET_META = [
     label: "战斗机航电 HUD（雷达镂空窗）",
     desc: "军工战术准星 HUD · 主题态高德 map 镂空雷达窗 + 密集 svg_path + 电子眼锁定 + 等宽字体",
     assets: ["assets/bg_aero_hud.jpg", "assets/bg_aero_hud_night.jpg", "assets/font_mono.ttf"],
-    simDefaults: { scenario: "drive_navi_cross", gear: "D", speedKmh: 68, rpm: 2450, rangeKm: 412, navigating: true, crossViewShowing: false, naviCameraDistM: 180, naviCameraSpeed: 70, lightLowBeam: true, amapPresenting: true },
+    simDefaults: { scenario: "drive_navi_cross", speedKmh: 68, rangeKm: 412, navigating: true, crossViewShowing: false, naviCameraDistM: 180, naviCameraSpeed: 70, amapPresenting: true },
   },
   {
     key: "vapor_synth",
@@ -80,9 +80,9 @@ export const SHOWCASE_PRESET_META = [
     key: "expedition_topo",
     themeId: "expeditiontopo",
     label: "旷野等高线（越野探险+GPS开窗）",
-    desc: "山系地形等高线 · 主题态 GPS map 镂空 + 全地形 7 档模式色 + HDC/ESC/转角/服务区 + 待机双态",
+    desc: "山系地形等高线 · 主题态 GPS map 镂空 + 全地形 7 档模式色 + HDC/ESC/服务区/胎压 + 待机双态",
     assets: ["assets/bg_expedition_topo.jpg", "assets/bg_expedition_topo_night.jpg"],
-    simDefaults: { scenario: "drive_navi_cross", gear: "D", speedKmh: 38, driveModeLabel: "OFFROAD", navigating: true, crossViewShowing: false, hdc: true, autoHold: 1, escMode: "关闭", steeringAngle: -14, accel: 0.4, amapPresenting: true },
+    simDefaults: { scenario: "drive_navi_cross", speedKmh: 38, driveModeLabel: "OFFROAD", navigating: true, crossViewShowing: false, hdc: true, escMode: "关闭", amapPresenting: true },
   },
   {
     key: "editorial_bento",
@@ -125,10 +125,10 @@ const SHOWCASE_MODELS = {
       layers: [
         { id: "rule_top", type: "svg_path", pathData: "M 536 286 L 800 286 M 1120 286 L 1384 286", strokeColor: "$accent", strokeWidth: 2, alpha: 0.72 },
         { id: "rule_bot", type: "svg_path", pathData: "M 620 472 L 1300 472", strokeColor: "$accent", strokeWidth: 1.5, alpha: 0.42 },
-        { id: "brand_mark", type: "text", bind: "GENEVE · {{vehicle.driveModeLabel}} · {{vehicle.gear}}", x: 808, y: 274, w: 304, h: 24, size: 15, font: "serif", color: "$accent", align: "center" },
+        { id: "brand_mark", type: "text", bind: "GENEVE · {{vehicle.driveModeLabel}}", x: 808, y: 274, w: 304, h: 24, size: 15, font: "serif", color: "$accent", align: "center" },
         // Shifted +12px/-12px so both dress-watch dials clear F completely (zero B–G hits)
-        { id: "dial_rpm_bg", type: "shape", x: 504, y: 310, w: 184, h: 184, radius: 92, background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5 },
-        { id: "gauge_rpm", type: "vehicle_gauge", x: 512, y: 318, w: 168, h: 168, valueBind: "vehicle.rpm", min: 0, max: 7000, strokeWidth: 7, size: 32, font: "serif", format: "RPM", color: "#887A653A", highlightColor: "$accent", warnThreshold: 5500, warnDirection: "above", warnColor: "$warn" },
+        { id: "dial_spd_bg", type: "shape", x: 504, y: 310, w: 184, h: 184, radius: 92, background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5 },
+        { id: "gauge_speed", type: "vehicle_gauge", x: 512, y: 318, w: 168, h: 168, valueBind: "vehicle.speed", min: 0, max: 220, strokeWidth: 7, size: 32, font: "serif", format: "KM/H", color: "#887A653A", highlightColor: "$accent", warnThreshold: 120, warnDirection: "above", warnColor: "$warn" },
         { id: "dial_rng_bg", type: "shape", x: 1232, y: 310, w: 184, h: 184, radius: 92, background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5 },
         { id: "gauge_range", type: "vehicle_gauge", x: 1240, y: 318, w: 168, h: 168, valueBind: "vehicle.rangeKm", min: 0, max: 800, strokeWidth: 7, size: 32, font: "serif", format: "KM", color: "#887A653A", highlightColor: "$accent", warnThreshold: 80, warnDirection: "below", warnColor: "$warn" },
         { id: "clock", type: "clock", x: 700, y: 306, w: 520, h: 112, format: "HH:mm", size: 102, font: "serif", color: "$text", align: "center" },
@@ -189,9 +189,9 @@ const SHOWCASE_MODELS = {
           id: "thermal_stack", type: "group", x: 432, y: 120, w: 224, h: 312,
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5, radius: 16,
           children: [
-            { id: "th_hdr", type: "text", bind: "THERMAL", x: 16, y: 10, w: 192, h: 22, size: 15, font: "cond", color: "$accent", align: "center" },
-            { id: "g_oil", type: "vehicle_gauge", x: 40, y: 36, w: 144, h: 126, valueBind: "vehicle.oilTemp", min: 40, max: 140, strokeWidth: 10, size: 30, font: "cond", format: "OIL ℃", color: "#7794A3B8", highlightColor: "#F59E0B", warnThreshold: 110, warnDirection: "above", warnColor: "$warn" },
-            { id: "g_cool", type: "vehicle_gauge", x: 40, y: 170, w: 144, h: 126, valueBind: "vehicle.coolantTemp", min: 40, max: 130, strokeWidth: 10, size: 30, font: "cond", format: "H2O ℃", color: "#7794A3B8", highlightColor: "$secondary", warnThreshold: 105, warnDirection: "above", warnColor: "$warn" },
+            { id: "th_hdr", type: "text", bind: "ENERGY TELEM", x: 16, y: 10, w: 192, h: 22, size: 15, font: "cond", color: "$accent", align: "center" },
+            { id: "g_af", type: "vehicle_gauge", x: 40, y: 36, w: 144, h: 126, valueBind: "vehicle.avgFuel", min: 0, max: 20, strokeWidth: 10, size: 30, font: "cond", format: "L/100", color: "#7794A3B8", highlightColor: "#F59E0B", warnThreshold: 14, warnDirection: "above", warnColor: "$warn" },
+            { id: "g_rng", type: "vehicle_gauge", x: 40, y: 170, w: 144, h: 126, valueBind: "vehicle.rangeKm", min: 0, max: 800, strokeWidth: 10, size: 30, font: "cond", format: "RNG KM", color: "#7794A3B8", highlightColor: "$secondary", warnThreshold: 80, warnDirection: "below", warnColor: "$warn" },
           ],
         },
         {
@@ -199,7 +199,7 @@ const SHOWCASE_MODELS = {
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5, radius: 16,
           children: [
             { id: "pw_hdr", type: "text", bind: "POWERTRAIN · {{vehicle.driveModeLabel}}", x: 16, y: 10, w: 312, h: 22, size: 15, font: "cond", color: "$accent", align: "center" },
-            { id: "g_rpm", type: "vehicle_gauge", x: 12, y: 36, w: 156, h: 156, valueBind: "vehicle.rpm", min: 0, max: 7000, strokeWidth: 13, size: 34, font: "cond", format: "RPM", color: "#7794A3B8", highlightColor: "$accent", warnThreshold: 5500, warnDirection: "above", warnColor: "$warn" },
+            { id: "g_spd", type: "vehicle_gauge", x: 12, y: 36, w: 156, h: 156, valueBind: "vehicle.speed", min: 0, max: 220, strokeWidth: 13, size: 34, font: "cond", format: "KM/H", color: "#7794A3B8", highlightColor: "$accent", warnThreshold: 120, warnDirection: "above", warnColor: "$warn" },
             { id: "g_fuel", type: "vehicle_gauge", x: 176, y: 36, w: 156, h: 156, valueBind: "vehicle.fuelPct", min: 0, max: 100, strokeWidth: 13, size: 34, font: "cond", format: "FUEL %", color: "#7794A3B8", highlightColor: "#22C55E", warnThreshold: 15, warnDirection: "below", warnColor: "$warn" },
           ],
         },
@@ -229,13 +229,13 @@ const SHOWCASE_MODELS = {
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 2, radius: 18,
           children: [
             { id: "clock", type: "clock", x: 24, y: 14, w: 280, h: 86, format: "HH:mm", size: 84, font: "cond", color: "$text", align: "left" },
-            { id: "dm_chip", type: "text", bind: "{{vehicle.driveModeLabel}} // {{vehicle.gear}}", x: 310, y: 20, w: 224, h: 38, size: 22, font: "cond", color: "$accent", background: "#44000000", borderColor: "$accent", borderWidth: 1.5, radius: 10, align: "center" },
-            { id: "esc_chip", type: "text", bind: "ESC {{vehicle.escMode}} · {{vehicle.tripDistKm}} km", x: 310, y: 66, w: 224, h: 28, size: 16, color: "$muted", align: "center" },
+            { id: "dm_chip", type: "text", bind: "{{vehicle.driveModeLabel}} // {{vehicle.escMode}}", x: 310, y: 20, w: 224, h: 38, size: 22, font: "cond", color: "$accent", background: "#44000000", borderColor: "$accent", borderWidth: 1.5, radius: 10, align: "center" },
+            { id: "esc_chip", type: "text", bind: "行程 {{vehicle.tripDistKm}} km · 油耗 {{vehicle.tripFuel}} L", x: 310, y: 66, w: 224, h: 28, size: 16, color: "$muted", align: "center" },
             { id: "tsr", type: "text", bind: "{{vehicle.speedLimit}}", valueBind: "vehicle.speedLimit", x: 552, y: 18, w: 86, h: 86, size: 36, font: "cond", color: "#0F172A", background: "#FFFFFF", borderColor: "#EF4444", borderWidth: 7, radius: 43, align: "center", warnWhen: { speeding: true }, warnColor: "#DC2626" },
-            { id: "thr_lbl", type: "text", bind: "THR {{vehicle.acceleratorPct}}%", x: 24, y: 120, w: 120, h: 24, size: 16, font: "cond", color: "#A3E635", align: "left" },
-            { id: "thr_bar", type: "progress", x: 148, y: 124, w: 490, h: 16, radius: 4, valueBind: "vehicle.acceleratorPct", min: 0, max: 100, color: "#28FFFFFF", highlightColor: "#A3E635", warnThreshold: 90, warnDirection: "above", warnColor: "$warn" },
-            { id: "brk_lbl", type: "text", bind: "BRK {{vehicle.brakePct}}%", x: 24, y: 154, w: 120, h: 24, size: 16, font: "cond", color: "#F87171", align: "left" },
-            { id: "brk_bar", type: "progress", x: 148, y: 158, w: 490, h: 16, radius: 4, valueBind: "vehicle.brakePct", min: 0, max: 100, color: "#28FFFFFF", highlightColor: "#EF4444" },
+            { id: "spd_lbl", type: "text", bind: "SPD {{vehicle.speed}}", x: 24, y: 120, w: 120, h: 24, size: 16, font: "cond", color: "#A3E635", align: "left" },
+            { id: "spd_bar", type: "progress", x: 148, y: 124, w: 490, h: 16, radius: 4, valueBind: "vehicle.speed", min: 0, max: 220, color: "#28FFFFFF", highlightColor: "#A3E635", warnThreshold: 120, warnDirection: "above", warnColor: "$warn" },
+            { id: "fuel_lbl", type: "text", bind: "FUEL {{vehicle.fuelPct}}%", x: 24, y: 154, w: 120, h: 24, size: 16, font: "cond", color: "$secondary", align: "left" },
+            { id: "fuel_bar", type: "progress", x: 148, y: 158, w: 490, h: 16, radius: 4, valueBind: "vehicle.fuelPct", min: 0, max: 100, color: "#28FFFFFF", highlightColor: "$secondary", warnThreshold: 15, warnDirection: "below", warnColor: "$warn" },
             { id: "trip_stat", type: "text", bind: "AVG {{vehicle.avgFuel}} L/100km · 续航 {{vehicle.rangeKm}} km · 车外 {{vehicle.tempAmbient}}℃", x: 24, y: 182, w: 614, h: 20, size: 15, color: "$muted", align: "center" },
           ],
         },
@@ -330,21 +330,21 @@ const SHOWCASE_MODELS = {
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5, radius: 12,
           children: [
             { id: "wt_clk", type: "clock", x: 12, y: 14, w: 196, h: 48, format: "HH:mm:ss", size: 30, font: "mono", color: "$text", align: "center" },
-            { id: "wt_g1", type: "vehicle_gauge", x: 36, y: 74, w: 148, h: 148, valueBind: "vehicle.rpm", min: 0, max: 7000, strokeWidth: 9, size: 26, font: "mono", format: "RPM", color: "#776EE7B7", highlightColor: "$accent", warnThreshold: 5500, warnDirection: "above", warnColor: "$warn" },
+            { id: "wt_g1", type: "vehicle_gauge", x: 36, y: 74, w: 148, h: 148, valueBind: "vehicle.speed", min: 0, max: 220, strokeWidth: 9, size: 26, font: "mono", format: "KM/H", color: "#776EE7B7", highlightColor: "$accent", warnThreshold: 120, warnDirection: "above", warnColor: "$warn" },
             { id: "wt_g2", type: "vehicle_gauge", x: 36, y: 232, w: 148, h: 148, valueBind: "vehicle.rangeKm", min: 0, max: 800, strokeWidth: 9, size: 26, font: "mono", format: "RANGE KM", color: "#776EE7B7", highlightColor: "$secondary", warnThreshold: 80, warnDirection: "below", warnColor: "$warn" },
-            { id: "wt_ch", type: "text", bind: "HOLD:{{vehicle.autoHold}} · {{vehicle.escMode}}", x: 10, y: 392, w: 200, h: 26, size: 15, color: "$muted", align: "center" },
-            { id: "wt_tp", type: "text", bind: "HB:{{vehicle.handbrake}} · {{vehicle.driveModeLabel}}", x: 10, y: 422, w: 200, h: 26, size: 14, color: "$accent", align: "center" },
+            { id: "wt_ch", type: "text", bind: "ESC:{{vehicle.escMode}} · {{vehicle.avgFuel}}L", x: 10, y: 392, w: 200, h: 26, size: 15, color: "$muted", align: "center" },
+            { id: "wt_tp", type: "text", bind: "OIL:{{vehicle.oilLevel}} · {{vehicle.driveModeLabel}}", x: 10, y: 422, w: 200, h: 26, size: 14, color: "$accent", align: "center" },
           ],
         },
         {
-          id: "lights_col", type: "group", x: 492, y: 118, w: 168, h: 132,
+          id: "status_col", type: "group", x: 492, y: 118, w: 168, h: 132,
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5, radius: 10,
           children: [
-            { id: "lc_t", type: "text", bind: "SYS // LAMPS", x: 8, y: 6, w: 152, h: 20, size: 12, font: "mono", color: "$accent", align: "center" },
-            { id: "lb", type: "text", bind: "LO-BEAM ON", x: 10, y: 30, w: 148, h: 22, size: 13, font: "mono", color: "$secondary", align: "center", when: { lightLowBeam: true } },
-            { id: "hb", type: "text", bind: "HI-BEAM ON", x: 10, y: 54, w: 148, h: 22, size: 13, font: "mono", color: "#60A5FA", align: "center", when: { lightHighBeam: true } },
-            { id: "ff", type: "text", bind: "FOG-F / R", x: 10, y: 78, w: 148, h: 22, size: 13, font: "mono", color: "$warn", align: "center", when: { lightFogFront: true } },
-            { id: "blt", type: "text", bind: "BELT WARN", x: 10, y: 102, w: 148, h: 22, size: 13, font: "mono", color: "#EF4444", align: "center", when: { beltUnbuckled: true } },
+            { id: "lc_t", type: "text", bind: "SYS // CHECK", x: 8, y: 6, w: 152, h: 20, size: 12, font: "mono", color: "$accent", align: "center" },
+            { id: "lc_dm", type: "text", bind: "MODE {{vehicle.driveModeLabel}}", x: 10, y: 32, w: 148, h: 22, size: 13, font: "mono", color: "$secondary", align: "center" },
+            { id: "lc_dr", type: "text", bind: "DOOR OPEN", x: 10, y: 58, w: 148, h: 22, size: 13, font: "mono", color: "$warn", align: "center", when: { doorOpen: true } },
+            { id: "lc_wn", type: "text", bind: "ALERT ACTIVE", x: 10, y: 84, w: 148, h: 22, size: 13, font: "mono", color: "#EF4444", align: "center", when: { warnActive: true } },
+            { id: "lc_ok", type: "text", bind: "ALL NOMINAL", x: 10, y: 84, w: 148, h: 22, size: 13, font: "mono", color: "$accent", align: "center", when: { warnActive: false } },
           ],
         },
         { id: "comms_lyric", type: "lyric", x: 540, y: 584, w: 620, h: 28, size: 18, lines: 1, showTitleWhenNoLyric: true, color: "$text", highlightColor: "$accent", align: "center", when: { musicActive: true } },
@@ -401,7 +401,7 @@ const SHOWCASE_MODELS = {
         { id: "vhs_bot", type: "svg_path", pathData: "M 510 592 L 538 604 L 1382 604 L 1410 592", strokeColor: "$secondary", strokeWidth: 2.5, alpha: 0.85 },
         { id: "clock", type: "clock", x: 1090, y: 288, w: 300, h: 74, format: "HH:mm", size: 70, font: "display", color: "$accent", align: "right" },
         { id: "tape_tag", type: "text", bind: "SIDE A · STEREO · {{vehicle.driveModeLabel}}", x: 528, y: 296, w: 520, h: 28, size: 19, font: "display", color: "$secondary", align: "left" },
-        { id: "env_sub", type: "text", bind: "RANGE {{vehicle.rangeKm}} KM · {{vehicle.tempAmbient}}℃ · {{vehicle.gear}} GEAR", x: 528, y: 326, w: 520, h: 26, size: 17, color: "$muted", align: "left" },
+        { id: "env_sub", type: "text", bind: "RANGE {{vehicle.rangeKm}} KM · {{vehicle.tempAmbient}}℃", x: 528, y: 326, w: 520, h: 26, size: 17, color: "$muted", align: "left" },
         {
           id: "deck_card", type: "group", x: 516, y: 368, w: 888, h: 170,
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 2.5, radius: 22,
@@ -415,7 +415,7 @@ const SHOWCASE_MODELS = {
         },
         { id: "eq_wide", type: "spectrum", x: 580, y: 548, w: 760, h: 46, color: "#33FF2E97", highlightColor: "$accent", when: { musicActive: true } },
         { id: "idle_deck", type: "text", bind: "INSERT TAPE · NO SIGNAL · 续航 {{vehicle.rangeKm}} KM", x: 560, y: 424, w: 800, h: 52, size: 24, color: "$accent", background: "$pillBg", borderColor: "$pillBorder", borderWidth: 2, radius: 14, align: "center", when: { musicActive: false } },
-        { id: "park_chip", type: "text", bind: "PARK LOOP READY", x: 1430, y: 180, w: 240, h: 36, size: 15, font: "display", color: "$accent", background: "$pillBg", borderColor: "$accent", borderWidth: 1.5, radius: 18, align: "center", when: { gear: "P" } },
+        { id: "park_chip", type: "text", bind: "PARK LOOP READY", x: 1430, y: 180, w: 240, h: 36, size: 15, font: "display", color: "$accent", background: "$pillBg", borderColor: "$accent", borderWidth: 1.5, radius: 18, align: "center" },
       ],
     },
     mapOverlayMode: {
@@ -669,7 +669,7 @@ const SHOWCASE_MODELS = {
           id: "arcade_box", type: "group", x: 528, y: 300, w: 864, h: 204,
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 4, radius: 6,
           children: [
-            { id: "p1_tag", type: "text", bind: "1P // {{vehicle.driveModeLabel}} · GEAR {{vehicle.gear}}", x: 24, y: 14, w: 460, h: 26, size: 17, font: "retro", color: "$accent", align: "left" },
+            { id: "p1_tag", type: "text", bind: "1P // {{vehicle.driveModeLabel}} · {{vehicle.speed}} KM/H", x: 24, y: 14, w: 460, h: 26, size: 17, font: "retro", color: "$accent", align: "left" },
             { id: "lnk_ok", type: "text", bind: "LINK OK · BT {{vehicle.phoneBatteryPct}}%", x: 550, y: 14, w: 290, h: 26, size: 15, font: "retro", color: "$secondary", align: "right", when: { phoneConnected: true } },
             { id: "clock", type: "clock", x: 24, y: 48, w: 300, h: 84, format: "HH:mm", size: 78, font: "retro", color: "$text", align: "left" },
             { id: "score_km", type: "text", bind: "RNG {{vehicle.rangeKm}}KM", x: 24, y: 136, w: 300, h: 30, size: 22, font: "retro", color: "$secondary", align: "left" },
@@ -771,7 +771,7 @@ const SHOWCASE_MODELS = {
           children: [
             { id: "dm_b", type: "text", bind: "TERRAIN // {{vehicle.driveModeLabel}}", x: 18, y: 12, w: 250, h: 26, size: 17, color: "$accent", align: "left" },
             { id: "hdc_b", type: "text", bind: "HDC ACTIVE", x: 358, y: 10, w: 158, h: 28, size: 15, color: "#0F172A", background: "$accent", radius: 14, align: "center", when: { hdc: true } },
-            { id: "dyn_ln", type: "text", bind: "转角 {{vehicle.steeringAngle}}° · 加速度 {{vehicle.accel}} m/s² · ESC {{vehicle.escMode}}", x: 18, y: 46, w: 500, h: 26, size: 17, color: "$text", align: "left" },
+            { id: "dyn_ln", type: "text", bind: "车速 {{vehicle.speed}} km/h · 总里程 {{vehicle.odometerKm}} km · ESC {{vehicle.escMode}}", x: 18, y: 46, w: 500, h: 26, size: 17, color: "$text", align: "left" },
             { id: "tp_ln", type: "text", bind: "胎压 FL {{vehicle.tireFL}} · FR {{vehicle.tireFR}} · RL {{vehicle.tireRL}} · RR {{vehicle.tireRR}}", x: 18, y: 76, w: 500, h: 26, size: 17, color: "$secondary", warnWhen: { tireAlert: true }, warnColor: "$warn", align: "left" },
             { id: "wx_ln", type: "text", bind: "{{weather.city}} {{weather.phenomena}} · 车外 {{vehicle.tempAmbient}}℃ · 湿度 {{weather.humidity}}% · 续航 {{vehicle.rangeKm}} km", x: 18, y: 104, w: 500, h: 24, size: 15, color: "$muted", align: "left" },
           ],
@@ -783,7 +783,7 @@ const SHOWCASE_MODELS = {
             { id: "clk", type: "clock", x: 18, y: 12, w: 176, h: 66, format: "HH:mm", size: 58, color: "$text", align: "left" },
             { id: "dt", type: "clock", x: 18, y: 80, w: 176, h: 26, format: "M月d日 EEEE", size: 16, color: "$muted", align: "left" },
             { id: "g_rng", type: "vehicle_gauge", x: 204, y: 12, w: 128, h: 128, valueBind: "vehicle.fuelPct", min: 0, max: 100, strokeWidth: 10, size: 28, format: "FUEL %", color: "#88C8B89A", highlightColor: "$accent", warnThreshold: 15, warnDirection: "below", warnColor: "$warn" },
-            { id: "bar_f", type: "text", bind: "HOLD:{{vehicle.autoHold}} · {{vehicle.gear}}", x: 18, y: 114, w: 176, h: 26, size: 16, color: "$secondary", align: "left" },
+            { id: "bar_f", type: "text", bind: "RNG {{vehicle.rangeKm}} km · {{vehicle.escMode}}", x: 18, y: 114, w: 176, h: 26, size: 16, color: "$secondary", align: "left" },
           ],
         },
       ],
@@ -838,7 +838,7 @@ const SHOWCASE_MODELS = {
           background: "$pillBg", borderColor: "$pillBorder", borderWidth: 1.5, radius: 24,
           children: [
             { id: "bc_g", type: "vehicle_gauge", x: 16, y: 14, w: 120, h: 120, valueBind: "vehicle.rangeKm", min: 0, max: 800, strokeWidth: 10, size: 28, format: "KM", color: "#7764748B", highlightColor: "$secondary", warnThreshold: 80, warnDirection: "below", warnColor: "$warn" },
-            { id: "bc_dm", type: "text", bind: "{{vehicle.driveModeLabel}} · {{vehicle.gear}}档", x: 150, y: 18, w: 246, h: 28, size: 20, color: "$text", align: "left" },
+            { id: "bc_dm", type: "text", bind: "{{vehicle.driveModeLabel}}", x: 150, y: 18, w: 246, h: 28, size: 20, color: "$text", align: "left" },
             { id: "bc_f", type: "text", bind: "油量 {{vehicle.fuelPct}}% · 油耗 {{vehicle.avgFuel}}L", x: 150, y: 50, w: 246, h: 24, size: 16, color: "$muted", align: "left" },
             { id: "bc_tr", type: "text", bind: "行程 {{vehicle.tripDistKm}}km · 总计 {{vehicle.odometerKm}}km", x: 150, y: 78, w: 246, h: 24, size: 15, color: "$muted", align: "left" },
             { id: "bc_tp", type: "text", bind: "胎压 {{vehicle.tireFL}}/{{vehicle.tireFR}}/{{vehicle.tireRL}}/{{vehicle.tireRR}}", x: 150, y: 106, w: 246, h: 24, size: 15, color: "$secondary", warnWhen: { tireAlert: true }, warnColor: "$warn", align: "left" },

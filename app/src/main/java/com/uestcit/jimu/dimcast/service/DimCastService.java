@@ -20,6 +20,7 @@ import com.uestcit.jimu.dimcast.bridge.DimDataHub;
 import com.uestcit.jimu.dimcast.bridge.DimLyricReceiver;
 import com.uestcit.jimu.dimcast.bridge.DimMediaListenerService;
 import com.uestcit.jimu.dimcast.bridge.DimNaviStateReceiver;
+import com.uestcit.jimu.dimcast.bridge.DimTrafficLightReceiver;
 import com.uestcit.jimu.dimcast.bridge.DimVehicleObserver;
 import com.uestcit.jimu.dimcast.data.DimPreferences;
 import com.uestcit.jimu.dimcast.display.DimOverlayHost;
@@ -94,6 +95,7 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     private DimQuickBallController quickBall;
     private DimNaviStateReceiver dynamicNaviReceiver;
     private DimLyricReceiver dynamicLyricReceiver;
+    private DimTrafficLightReceiver dynamicTrafficLightReceiver;
     private String loadedThemeId = "";
     private boolean mainHasLyric = true;
     private String lastBroadcastSignature = "";
@@ -536,6 +538,17 @@ public class DimCastService extends Service implements DimDataHub.Listener {
             LogUtils.w(TAG, "register dynamicLyricReceiver failed: " + t.getMessage());
             dynamicLyricReceiver = null;
         }
+        try {
+            if (dynamicTrafficLightReceiver == null) {
+                dynamicTrafficLightReceiver = new DimTrafficLightReceiver();
+                IntentFilter tlFilter = new IntentFilter(DimTrafficLightReceiver.ACTION_AMAP_BROADCAST_SEND);
+                // Unpermissioned to match ecarx.naviservice and receive Amap / r28 .so 60073 broadcasts concurrently.
+                registerReceiver(dynamicTrafficLightReceiver, tlFilter, null, main);
+            }
+        } catch (Throwable t) {
+            LogUtils.w(TAG, "register dynamicTrafficLightReceiver failed: " + t.getMessage());
+            dynamicTrafficLightReceiver = null;
+        }
     }
 
     private void unregisterDynamicReceivers() {
@@ -546,6 +559,10 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         if (dynamicLyricReceiver != null) {
             try { unregisterReceiver(dynamicLyricReceiver); } catch (Throwable ignored) {}
             dynamicLyricReceiver = null;
+        }
+        if (dynamicTrafficLightReceiver != null) {
+            try { unregisterReceiver(dynamicTrafficLightReceiver); } catch (Throwable ignored) {}
+            dynamicTrafficLightReceiver = null;
         }
     }
 

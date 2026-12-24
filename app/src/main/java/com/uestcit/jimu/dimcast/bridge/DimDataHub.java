@@ -475,6 +475,15 @@ public final class DimDataHub {
     private String weatherCode = "";
     private String weatherCity = "";
 
+    private static final long TRAFFIC_LIGHT_EXPIRE_MS = 5000L;
+    private int trafficLightCount;
+    private int trafficLightStatus = -1;
+    private int trafficLightDir;
+    private int trafficLightSeconds = -1;
+    private int trafficLightWaitRound;
+    private String trafficLightsJson = "";
+    private long trafficLightUpdatedElapsedMs;
+
     // Calibration / user settings cache
     private int offsetX;
     private int offsetY;
@@ -723,6 +732,31 @@ public final class DimDataHub {
         synchronized (lock) { return naviCameraSpeed; }
     }
 
+    public void updateTrafficLights(int count, int status, int dir, int seconds, int waitRound, String json) {
+        int safeCount = Math.max(0, Math.min(4, count));
+        int safeDir = (dir >= 0 && dir <= 4) ? dir : 0;
+        int safeWait = Math.max(0, waitRound);
+        String safeJson = safe(json);
+        long now = SystemClock.elapsedRealtime();
+        boolean changed;
+        synchronized (lock) {
+            changed = this.trafficLightCount != safeCount
+                    || this.trafficLightStatus != status
+                    || this.trafficLightDir != safeDir
+                    || this.trafficLightSeconds != seconds
+                    || this.trafficLightWaitRound != safeWait
+                    || !safeJson.equals(this.trafficLightsJson);
+            this.trafficLightCount = safeCount;
+            this.trafficLightStatus = safeCount > 0 ? status : -1;
+            this.trafficLightDir = safeCount > 0 ? safeDir : 0;
+            this.trafficLightSeconds = safeCount > 0 ? seconds : -1;
+            this.trafficLightWaitRound = safeCount > 0 ? safeWait : 0;
+            this.trafficLightsJson = safeCount > 0 ? safeJson : "";
+            this.trafficLightUpdatedElapsedMs = safeCount > 0 ? now : 0L;
+        }
+        if (changed) notifyListeners(false);
+    }
+
     public void updateNightMode(boolean night) {
         applyBatch(w -> w.setNightMode(night));
     }
@@ -903,6 +937,8 @@ public final class DimDataHub {
                 lc = genericLyric;
             }
 
+            boolean tlFresh = trafficLightCount > 0 && trafficLightUpdatedElapsedMs > 0L
+                    && (nowElapsed - trafficLightUpdatedElapsedMs) <= TRAFFIC_LIGHT_EXPIRE_MS;
             boolean active = playing || !title.isEmpty() || !lc.isEmpty() || protoPlaying;
             return DimDataSnapshot.builder()
                     .media(title, artist, album, sourcePkg, active, playing || protoPlaying, estPos, durationMs, speed, nowElapsed)
@@ -911,6 +947,13 @@ public final class DimDataHub {
                             naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
                             naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
                             naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons)
+                    .trafficLights(
+                            tlFresh ? trafficLightCount : 0,
+                            tlFresh ? trafficLightStatus : -1,
+                            tlFresh ? trafficLightDir : 0,
+                            tlFresh ? trafficLightSeconds : -1,
+                            tlFresh ? trafficLightWaitRound : 0,
+                            tlFresh ? trafficLightsJson : "")
                     .vehicle(nightMode, speedKmh, gear, driveMode, driveModeLabel)
                     .timestamps(nowElapsed, speedTimestampElapsedMs, gearTimestampElapsedMs)
                     .extended(rpm, fuelPct, evPct, rangeKm, odometerKm,
@@ -1004,6 +1047,12 @@ public final class DimDataHub {
             o.put("naviRoadName", s.naviRoadName);
             o.put("naviCameraSpeed", s.naviCameraSpeed);
             o.put("naviRemainDistM", s.naviRemainDistM);
+            o.put("trafficLightCount", s.naviTrafficLightCount);
+            o.put("trafficLightStatus", s.naviTrafficLightStatus);
+            o.put("trafficLightDir", s.naviTrafficLightDir);
+            o.put("trafficLightSeconds", s.naviTrafficLightSeconds);
+            o.put("trafficLightWaitRound", s.naviTrafficLightWaitRound);
+            o.put("trafficLightsJson", s.naviTrafficLightsJson);
             o.put("weatherPhenomena", s.weatherPhenomena);
             o.put("weatherHumidityPct", Float.isFinite(s.weatherHumidityPct) ? s.weatherHumidityPct : JSONObject.NULL);
             o.put("weatherCity", s.weatherCity);

@@ -101,17 +101,18 @@
 - **音乐 / 歌词**：`music.title`、`music.artist`、`music.album`、`music.sourcePkg`、`music.progressPct`*、`lyric.curr`、`lyric.prev`、`lyric.next`、`lyric.trans`、`lyric.progressPct`*
 - **时间**：`time.hhmm`、`time.date`
 - **导航 TBT（`ecarx.naviservice ≥ vc1147`）**：`navi.roadName`、`navi.curRoadName`、`navi.nextTurnDistM`*、`navi.nextTurnDistLabel`、`navi.remainDistM`*、`navi.remainDistLabel`、`navi.remainTimeSec`*、`navi.etaLabel`、`navi.turnId`、`navi.cameraDistM`*、`navi.cameraSpeed`*、`navi.sapaName`、`navi.sapaDistM`*、`navi.laneCount`
-- **动力 / 车况（820A AdaptAPI）**：`vehicle.speed`*、`vehicle.gear`、`vehicle.driveMode`、`vehicle.driveModeLabel`、`vehicle.rpm`*、`vehicle.fuelPct`*、`vehicle.evPct`*、`vehicle.rangeKm`*、`vehicle.odometerKm`*、`vehicle.tempAmbient`*、`vehicle.tempIndoor`*、`vehicle.coolantTemp`*、`vehicle.handbrake`
-- **胎压 / 车身 / 车窗门锁**：`vehicle.tireFL`*、`vehicle.tireFR`*、`vehicle.tireRL`*、`vehicle.tireRR`*（缺失/超期统一输出 `"--"`）、`vehicle.tireWarn`、`vehicle.doorOpen`、`vehicle.doorLabel`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.winFL`*、`vehicle.winFR`*、`vehicle.winRL`*、`vehicle.winRR`*、`vehicle.windowOpen`、`vehicle.windowLabel`
+- **动力 / 车况（820A 推荐可用）**：`vehicle.speed`*、`vehicle.driveMode`、`vehicle.driveModeLabel`、`vehicle.odometerKm`*、`vehicle.tempAmbient`*、`vehicle.tempIndoor`*、`vehicle.ignitionState`、`vehicle.oilLevel`
+- **胎压 / 车身 / 车窗（820A 推荐可用）**：`vehicle.tireFL`*、`vehicle.tireFR`*、`vehicle.tireRL`*、`vehicle.tireRR`*（缺失/超期统一输出 `"--"`）、`vehicle.tireWarn`、`vehicle.doorOpen`、`vehicle.doorLabel`、`vehicle.winFL`*、`vehicle.winFR`*、`vehicle.winRL`*、`vehicle.winRR`*、`vehicle.windowOpen`、`vehicle.windowLabel`
 - **空调 / 空气质量（AQI / PM2.5 / CO₂）**：`vehicle.aqiAmbient`*、`vehicle.aqiIndoor`*、`vehicle.aqiAmbientLevel`、`vehicle.aqiIndoorLevel`、`vehicle.pm25Ambient`*、`vehicle.pm25Indoor`*、`vehicle.co2Indoor`*、`vehicle.rain`*、`vehicle.hvacPower`、`vehicle.hvacAuto`、`vehicle.hvacFan`*（`0..9`，`10=AUTO`）、`vehicle.hvacCirc`、`vehicle.hvacTempDriver`*、`vehicle.hvacTempPass`*
-- **能耗 / 行程 / 油温（`ITripData` + VHAL）**：`vehicle.rangeFuelKm`*、`vehicle.rangeEvKm`*、`vehicle.avgFuel`*、`vehicle.avgEle`*、`vehicle.avgFeedback`*、`vehicle.tripFuel`*、`vehicle.tripEle`*、`vehicle.tripDistKm`*、`vehicle.tripDistDayKm`*、`vehicle.tripElePct`*、`vehicle.tripDistEleKm`*、`vehicle.tripDistFuelKm`*、`vehicle.tripDurationSec`*（当前按秒原样输出，待实车确认 ms/s）、`vehicle.oilTemp`*（VHAL `ENGINE_OIL_TEMP 0x11600304`，**独立于水温**）、`vehicle.chargeRate`*（VHAL `EV_BATTERY_INSTANTANEOUS_CHARGE_RATE`）、`vehicle.chargeConnected`
-- **动态 / 安全警示（`ISensor` 扩展）**：`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.engineState`、`vehicle.ignitionState`、`vehicle.oilLevel`、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.passengerOccupied`、`vehicle.beltRow2Left`、`vehicle.beltRow2Center`、`vehicle.beltRow2Right`、`vehicle.beltUnbuckled`、`vehicle.warnFuelLow`、`vehicle.warnEvLow`、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnSteeringFault`、`vehicle.warnTransmissionFault`、`vehicle.warnActive`
-- **车灯 / 底盘 / 舒适 / TSR / 网联 / 天气（Phase 6 实车拓展）**：
-  - **车灯与双闪**：`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`
-  - **底盘辅助与限速**：`vehicle.autoHold`、`vehicle.escMode`、`vehicle.hdc`、`vehicle.speedLimit`*（`0` 视作无信号输出 `""` / fallback）、`vehicle.speeding`
+- **能耗 / 行程（燃油 & PHEV/EV 保留）**：`vehicle.fuelPct`*、`vehicle.rangeKm`*、`vehicle.rangeFuelKm`*、`vehicle.avgFuel`*、`vehicle.tripFuel`*、`vehicle.tripDistKm`*、`vehicle.tripDurationSec`*、`vehicle.evPct`*（PHEV）、`vehicle.rangeEvKm`*（PHEV）、`vehicle.avgEle`*（PHEV）、`vehicle.avgFeedback`*（PHEV）、`vehicle.tripEle`*（PHEV）、`vehicle.tripElePct`*（PHEV）、`vehicle.chargeRate`*（PHEV）、`vehicle.chargeConnected`（PHEV）
+- **警示 / 底盘控制 / 舒适 / 网联 / 天气（820A 推荐可用）**：
+  - **主动报警**：`vehicle.warnFuelLow`、`vehicle.warnEvLow`（PHEV）、`vehicle.warnOilPressure`、`vehicle.warnCoolantHigh`、`vehicle.warnTransTempHigh`、`vehicle.warnSteeringFault`、`vehicle.warnTransmissionFault`、`vehicle.warnActive`
+  - **底盘与限速**：`vehicle.escMode`、`vehicle.hdc`、`vehicle.speedLimit`*（`0` 视作无信号输出 `""` / fallback）、`vehicle.speeding`
   - **舒适与车身电气**：`vehicle.seatHeatDriver`*、`vehicle.seatHeatPass`*、`vehicle.seatVentDriver`*、`vehicle.seatVentPass`*、`vehicle.steeringHeat`、`vehicle.steeringHeatLevel`*（`0..3`，`4=AUTO`）、`vehicle.sunroofPos`*（兼容别名 `vehicle.sunroof`）、`vehicle.sunroofOpen`、`vehicle.wpcState`
   - **网联与手机互联**：`vehicle.cellularSignal`*、`vehicle.phoneConnected`、`vehicle.phoneBatteryPct`*（兼容别名 `system.cellularSignal`、`system.phoneConnected`、`system.phoneBatteryPct`）
   - **原车天气（`com.ecarx.smartcloud`）**：`weather.phenomena`、`weather.humidity`*、`weather.code`、`weather.city`
+- **820A DCY11-753 不可用兼容字段（31 项 `dcy11Supported: false`，设计器默认隐藏，校验器输出 warning，保留跨固件扩展能力）**：
+  - `vehicle.gear`、`vehicle.rpm`*、`vehicle.coolantTemp`*、`vehicle.handbrake`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.engineState`、`vehicle.tripDistDayKm`*、`vehicle.tripDistEleKm`*、`vehicle.tripDistFuelKm`*、`vehicle.oilTemp`*、`vehicle.acceleratorPct`*、`vehicle.brakePct`*、`vehicle.steeringAngle`*、`vehicle.accel`*、`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.passengerOccupied`、`vehicle.beltRow2Left`、`vehicle.beltRow2Center`、`vehicle.beltRow2Right`、`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`、`vehicle.autoHold`
 - 带 `*` 号的字段同时支持作为 `progress` / `vehicle_gauge` 的 `valueBind`。
 
 ## 6. 条件渲染（`when` / `warnWhen`）与路口放大图避让（`adjustWhen`）
@@ -159,6 +160,7 @@
 ```
 
 - `gear` 与 `driveMode` 支持逗号分隔多选（如 `"D,1,2,3"` / `"SPORT,SPORT+,POWER"`）；`turnLeft`/`turnRight` 为 `lightLeftTurn`/`lightRightTurn` 兼容别名。
+- 820A DCY11-753 上以下 `when` 条件默认隐藏并触发校验 warning（仅在跨车型兼容开关打开后展示）：`gear`、`beltUnbuckled`、`lightLeftTurn`、`lightRightTurn`、`turnLeft`、`turnRight`、`hazard`、`lightHighBeam`、`lightLowBeam`、`lightPosition`、`lightFogFront`、`lightFogRear`、`autoHold`、`handbrake`、`allLocked`、`engineRunning`。
 
 ## 7. 安全硬门禁（主题 JSON 不可绕过）
 

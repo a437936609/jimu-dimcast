@@ -2,7 +2,18 @@
 
 > **工程定位**：`com.uestcit.jimu.dimcast`（版本号 ≥ `1.5.8`，`versionCode ≥ 158`）  
 > **适用平台**：领克 05 / 01 / 02 / 03 等高通骁龙 820A 平台车机（`dcy11_a1`，Android 9 SDK 28）  
-> **更新时间**：2026-12-23（已逐项核对 `ecarx.adapterapi.jar`、`DimSignalMapper` 与 `DimVehicleObserver` 分级采集版）
+> **更新时间**：2026-12-23（已逐项核对 `ecarx.adapterapi.jar`、`DimSignalMapper`、`DimVehicleObserver` 分级采集与 31 项 DCY11-753 无源/假桩/恒0 信号隔离）
+
+> [!WARNING]
+> **820A DCY11-753 不可用信号（31 项 `dcy11Supported: false`）**：
+> 以下信号在实车字节码与 VHAL 核验中已确认无源、为 `mTimestamp=0` 假桩值或 OEM 构造函数写死 `0`，网页设计器默认隐藏并输出 warning，`DimVehicleObserver` 保留动态探测（零无效 IPC、兼容 PHEV / 跨固件）：
+> - **动力与车身（7 项）**：`vehicle.gear`、`vehicle.rpm`、`vehicle.coolantTemp`、`vehicle.handbrake`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.engineState`
+> - **行程与油温（4 项）**：`vehicle.tripDistDayKm`（恒 0）、`vehicle.tripDistEleKm`（恒 0）、`vehicle.tripDistFuelKm`（恒 0）、`vehicle.oilTemp`（假桩 101℃）
+> - **踏板与动态（4 项）**：`vehicle.acceleratorPct`、`vehicle.brakePct`、`vehicle.steeringAngle`、`vehicle.accel`
+> - **安全带与占位（7 项）**：`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.passengerOccupied`、`vehicle.beltRow2Left`、`vehicle.beltRow2Center`、`vehicle.beltRow2Right`
+> - **车灯与 AutoHold（9 项）**：`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`、`vehicle.autoHold`
+>
+> **PHEV/EV 保留信号（正常暴露，不受上述清单影响）**：`vehicle.evPct`、`vehicle.rangeEvKm`、`vehicle.avgEle`、`vehicle.avgFeedback`、`vehicle.tripEle`、`vehicle.tripElePct`、`vehicle.chargeRate`、`vehicle.chargeConnected`、`vehicle.warnEvLow`。
 
 ---
 
@@ -224,38 +235,39 @@ flowchart TD
 
 ```json
 {
-  "id": "gear_status",
+  "id": "speed_status",
   "type": "text",
   "x": 760,
   "y": 280,
   "w": 400,
   "h": 56,
-  "bind": "{{vehicle.gear}}档 · {{vehicle.driveModeLabel}}",
+  "bind": "{{vehicle.driveModeLabel}} · {{vehicle.speed}} km/h",
   "color": "$accent",
   "size": 36,
   "align": "center"
 },
 {
-  "id": "rpm_gauge",
+  "id": "speed_gauge",
   "type": "vehicle_gauge",
   "x": 260,
   "y": 220,
   "w": 280,
   "h": 280,
-  "valueBind": "vehicle.rpm",
+  "valueBind": "vehicle.speed",
   "min": 0,
-  "max": 8000,
+  "max": 220,
+  "format": "KM/H",
   "strokeWidth": 16,
   "color": "$muted",
   "highlightColor": "$accent",
-  "warnThreshold": 6500,
+  "warnThreshold": 120,
   "warnDirection": "above",
   "warnColor": "#FF3B30"
 }
 ```
 
 ### 4.2 自动裁剪悬空分隔符机制
-当某项车况为空（例如停车熄火时 `vehicle.tempAmbient` 未就绪或机油温度未报），`DimTemplateBinder` 具有自动语义修剪机制：
-- 模板：`"{{vehicle.driveModeLabel}} · {{vehicle.gear}}档 · 车外 {{vehicle.tempAmbient}}℃"`
-- 若三项全空，输出为空字符串 `""`，**不会残留多余圆点 `·` 或孤立单位 `℃`**；
-- 若仅档位存在，智能修剪输出 `"P档"`。
+当某项车况为空（例如停车熄火时 `vehicle.tempAmbient` 未就绪），`DimTemplateBinder` 具有自动语义修剪机制：
+- 模板：`"{{vehicle.driveModeLabel}} · 车外 {{vehicle.tempAmbient}}℃"`
+- 若两项全空，输出为空字符串 `""`，**不会残留多余圆点 `·` 或孤立单位 `℃`**；
+- 若仅驾驶模式存在，智能修剪输出 `"SPORT"`。
