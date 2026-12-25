@@ -290,7 +290,8 @@ public final class DimSignalMapper {
 
     /**
      * Maps {@code ISensorEvent.AQI_LEVEL_*} ({@code 2106113..2106118}) to normalized {@code 1..6}
-     * levels ({@code 0} when unknown).
+     * levels ({@code 0} when unknown). Retained for future/cross-platform native event sources;
+     * 820A 743/744-ALL/751/753 lack {@code SENSOR_TYPE_AQI_LEVEL_*} implementations.
      */
     public static int mapAqiLevel(int raw) {
         if (raw >= 1 && raw <= 6) return raw;
@@ -298,6 +299,25 @@ public final class DimSignalMapper {
         return 0;
     }
 
+    /**
+     * Derives normalized {@code 1..6} AQI level from numeric AQI per CN standard HJ 633-2012
+     * ({@code 0} when invalid/NaN/negative): 0-50=1(优), 51-100=2(良), 101-150=3(轻度),
+     * 151-200=4(中度), 201-300=5(重度), &gt;300=6(严重).
+     */
+    public static int deriveAqiLevelFromValue(float aqi) {
+        if (!Float.isFinite(aqi) || aqi < 0f) return 0;
+        if (aqi <= 50f) return 1;
+        if (aqi <= 100f) return 2;
+        if (aqi <= 150f) return 3;
+        if (aqi <= 200f) return 4;
+        if (aqi <= 300f) return 5;
+        return 6;
+    }
+
+    /**
+     * Maps {@code ISensorEvent.ENGINE_STATE_*} to label. Retained for future/cross-platform sources;
+     * 820A 743/744-ALL/751/753 lack {@code SENSOR_TYPE_ENGINE_STATE} implementations.
+     */
     public static String mapEngineState(int code) {
         if (code == ENGINE_STOP) return "熄火";
         if (code == ENGINE_CRANKING) return "起动中";
@@ -331,6 +351,10 @@ public final class DimSignalMapper {
         return "";
     }
 
+    /**
+     * Checks {@code ISensorEvent.SEAT_OCCUPATION_STATUS_OCCUPIED}. Retained for future sources;
+     * 820A 743/744-ALL/751/753 lack {@code SENSOR_TYPE_SEAT_OCCUPATION_STATUS_PASSENGER}.
+     */
     public static boolean isSeatOccupied(int code) {
         return code == SEAT_OCC_OCCUPIED;
     }

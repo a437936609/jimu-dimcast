@@ -2,12 +2,12 @@
  * 独立仪表设计器页面驱动脚本。
  * 100% 同源复用 dim-editor.js、dim-schema.js 与 draft-store.js。
  */
-import { initDimEditor } from "./dim-editor.js?v=td202612r7";
+import { initDimEditor } from "./dim-editor.js?v=td202612r8";
 import {
   saveStandaloneDimDraft,
   loadStandaloneDimDraft,
-} from "./draft-store.js?v=td202612r7";
-import { AI_PROMPTS } from "./ai-prompt.js?v=td202612r7";
+} from "./draft-store.js?v=td202612r8";
+import { AI_PROMPTS } from "./ai-prompt.js?v=td202612r8";
 
 document.addEventListener("DOMContentLoaded", async () => {
   const root = document.getElementById("standaloneDimRoot");

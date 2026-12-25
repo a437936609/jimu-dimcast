@@ -38,6 +38,7 @@ import com.uestcit.jimu.dimcast.mode.DimMode;
 import com.uestcit.jimu.dimcast.mode.DimSafetyGate;
 import com.uestcit.jimu.dimcast.mode.DimVisualState;
 import com.uestcit.jimu.dimcast.service.DimCastService;
+import com.uestcit.jimu.dimcast.signal.SignalKey;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -542,11 +543,12 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         diagCharge = addTelemetryTile(r2, "充电枪 / 功率", "--", 1f);
         diagAirQuality = addTelemetryTile(r2, "PM2.5 外/内 · CO2", "--", 1.3f);
         diagRain = addTelemetryTile(r2, "雨量 / 机油液位", "--", 1f);
+        // AdaptAPI pedal/steering/accel sources removed (743/744-ALL missing, 751/753 unimplemented); auto-restores when wired.
         diagDynamics = addTelemetryTile(r2, "油门 / 刹车 / 转角 / 加速度", "--", 1.5f);
         card.addView(r2);
 
         LinearLayout r3 = new LinearLayout(this); r3.setOrientation(LinearLayout.HORIZONTAL); addTopMargin(r3, dp(8));
-        diagBelts = addTelemetryTile(r3, "安全带(主/副/占位/二排)", "--", 1.5f);
+        diagBelts = addTelemetryTile(r3, "安全带(主/副)", "--", 1.5f);
         diagWarnings = addTelemetryTile(r3, "主动告警灯", "--", 1.3f);
         diagHvacDetail = addTelemetryTile(r3, "空调 主/副/循环/AUTO", "--", 1.3f);
         card.addView(r3);
@@ -678,8 +680,8 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         tileAqi = addTelemetryTile(row3, "车内/外 AQI", "--/--", 1f);
         tileNet = addTelemetryTile(row3, "蜂窝/手机", "--", 1.1f);
         tileWpc = addTelemetryTile(row3, "无线充", "--", 0.9f);
-        tileBus = addTelemetryTile(row3, "底盘总线健康", "--", 1.3f);
-        tileDigest = addTelemetryTile(row3, "最新诊断快照", "--", 1.6f);
+        tileBus = addTelemetryTile(row3, "总线 / 画像", "--", 1.5f);
+        tileDigest = addTelemetryTile(row3, "最新诊断快照", "--", 1.4f);
         wrap.addView(row3, r3Lp);
 
         return wrap;
@@ -704,6 +706,11 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         lp.rightMargin = dp(8);
         parent.addView(tile, lp);
         return val;
+    }
+
+    private static String withSourceBadge(String value, SignalKey key) {
+        String badge = DimDataHub.get().getSignalBadge(key);
+        return badge.isEmpty() ? value : (value + " [" + badge + "]");
     }
 
     private void setTileVisible(TextView valView, boolean visible) {
@@ -806,7 +813,10 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         DimMode eff = vs.toLegacyEffectiveMode();
         DimDataSnapshot s = DimDataHub.get().snapshot();
         boolean amapCasting = DimDataHub.get().isAmapPresenting();
-        boolean parkVid = DimSafetyGate.isParkVideoAllowed(vs, s);
+        boolean parkVid = DimSafetyGate.isParkVideoAllowed(
+                vs, s,
+                DimDataHub.get().getSignalTrust(SignalKey.SPEED_KMH),
+                DimDataHub.get().getSignalTrust(SignalKey.GEAR));
 
         if (headerModeBadge != null) {
             headerModeBadge.setText("视觉态：" + vs.name());
@@ -821,19 +831,25 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
                 amapCasting ? ACCENT : TEXT_SEC);
         styleChip(chipParkVideo, "P档视频: " + (parkVid ? "允许" : "锁止"), parkVid ? OK_GREEN : TEXT_SEC);
 
-        if (tileSpeed != null) tileSpeed.setText(Float.isFinite(s.speedKmh) ? Math.round(s.speedKmh) + " km/h" : "--");
+        if (tileSpeed != null) {
+            String sp = Float.isFinite(s.speedKmh) ? Math.round(s.speedKmh) + " km/h" : "--";
+            tileSpeed.setText(withSourceBadge(sp, SignalKey.SPEED_KMH));
+        }
         if (tileGear != null) {
             boolean hasGear = !s.gear.isEmpty();
             setTileVisible(tileGear, hasGear);
-            if (hasGear) tileGear.setText(s.gear);
+            if (hasGear) tileGear.setText(withSourceBadge(s.gear, SignalKey.GEAR));
         }
         if (tileDriveMode != null) tileDriveMode.setText(s.driveModeLabel.isEmpty() ? "--" : s.driveModeLabel);
         if (tileTemp != null) tileTemp.setText(Float.isFinite(s.tempAmbientC) ? Math.round(s.tempAmbientC) + " ℃" : "--");
-        if (tileRange != null) tileRange.setText(Float.isFinite(s.rangeKm) ? Math.round(s.rangeKm) + " km" : "--");
+        if (tileRange != null) {
+            String rng = Float.isFinite(s.rangeKm) ? Math.round(s.rangeKm) + " km" : "--";
+            tileRange.setText(withSourceBadge(rng, SignalKey.RANGE_KM));
+        }
         if (tileRpm != null) {
             boolean hasRpm = Float.isFinite(s.rpm);
             setTileVisible(tileRpm, hasRpm);
-            if (hasRpm) tileRpm.setText(String.valueOf(Math.round(s.rpm)));
+            if (hasRpm) tileRpm.setText(withSourceBadge(String.valueOf(Math.round(s.rpm)), SignalKey.RPM));
         }
         if (tileTires != null) {
             String t = (Float.isFinite(s.tireFLKpa) ? Math.round(s.tireFLKpa) : "-") + "/"
@@ -842,11 +858,19 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
                     + (Float.isFinite(s.tireRRKpa) ? Math.round(s.tireRRKpa) : "-");
             tileTires.setText(t);
         }
-        if (tileDoor != null) tileDoor.setText(s.doorOpen ? s.doorLabel : "全关");
+        if (tileDoor != null) {
+            String dr = s.doorOpen ? s.doorLabel : "全关";
+            tileDoor.setText(withSourceBadge(dr, SignalKey.DOOR_LABEL));
+        }
         if (tileAqi != null) {
             String ind = Float.isFinite(s.aqiIndoor) ? String.valueOf(Math.round(s.aqiIndoor)) : "-";
             String amb = Float.isFinite(s.aqiAmbient) ? String.valueOf(Math.round(s.aqiAmbient)) : "-";
-            tileAqi.setText(ind + " / " + amb);
+            String indB = DimDataHub.get().getSignalBadge(SignalKey.AQI_INDOOR);
+            String ambB = DimDataHub.get().getSignalBadge(SignalKey.AQI_AMBIENT);
+            String suffix = (indB.isEmpty() && ambB.isEmpty())
+                    ? ""
+                    : " [" + (indB.isEmpty() ? "-" : indB) + "/" + (ambB.isEmpty() ? "-" : ambB) + "]";
+            tileAqi.setText(ind + " / " + amb + suffix);
         }
         if (tileHvac != null) {
             if (!s.hvacPower.isEmpty()) {
@@ -925,8 +949,16 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
         if (tileBus != null) {
             boolean vhal = DimVehicleObserver.isVhalConnected();
             boolean adapt = DimVehicleObserver.isAdaptApiConnected();
-            tileBus.setText("VHAL:" + (vhal ? "正常" : "离线") + " / Adapt:" + (adapt ? "正常" : "离线"));
-            tileBus.setTextColor((vhal || adapt) ? OK_GREEN : DANGER_RED);
+            boolean ble = DimVehicleObserver.isBleConnected();
+            String vp = DimDataHub.get().getVehicleProfile().shortLabel();
+            ViewGroup busParent = (ViewGroup) tileBus.getParent();
+            if (busParent != null && busParent.getChildCount() > 0 && busParent.getChildAt(0) instanceof TextView) {
+                ((TextView) busParent.getChildAt(0)).setText("总线 · " + vp);
+            }
+            tileBus.setText("V:" + (vhal ? "通" : "-")
+                    + "  A:" + (adapt ? "通" : "-")
+                    + "  B:" + (ble ? "通" : "-"));
+            tileBus.setTextColor((vhal || adapt || ble) ? OK_GREEN : DANGER_RED);
         }
         if (tileDigest != null) {
             String digest = DimVehicleObserver.getLastLoggedDigest();
@@ -1000,20 +1032,23 @@ public class DimCastSettingsActivity extends Activity implements DimDataHub.List
             }
         }
         if (diagBelts != null) {
-            boolean hasBelts = !s.beltDriver.isEmpty()
-                    || !s.beltPassenger.isEmpty()
-                    || s.passengerOccupied
+            boolean hasExtraBelt = s.passengerOccupied
                     || !s.beltRow2Left.isEmpty()
                     || !s.beltRow2Center.isEmpty()
                     || !s.beltRow2Right.isEmpty();
+            boolean hasBelts = !s.beltDriver.isEmpty() || !s.beltPassenger.isEmpty() || hasExtraBelt;
             setTileVisible(diagBelts, hasBelts);
             if (hasBelts) {
-                diagBelts.setText((s.beltDriver.isEmpty() ? "-" : s.beltDriver)
-                        + "/" + (s.beltPassenger.isEmpty() ? "-" : s.beltPassenger)
-                        + "(占:" + (s.passengerOccupied ? "有" : "无") + ") "
-                        + (s.beltRow2Left.isEmpty() ? "-" : s.beltRow2Left) + "/"
-                        + (s.beltRow2Center.isEmpty() ? "-" : s.beltRow2Center) + "/"
-                        + (s.beltRow2Right.isEmpty() ? "-" : s.beltRow2Right));
+                StringBuilder bb = new StringBuilder();
+                bb.append(s.beltDriver.isEmpty() ? "-" : s.beltDriver)
+                        .append("/").append(s.beltPassenger.isEmpty() ? "-" : s.beltPassenger);
+                if (hasExtraBelt) {
+                    bb.append("(占:").append(s.passengerOccupied ? "有" : "无").append(") ")
+                            .append(s.beltRow2Left.isEmpty() ? "-" : s.beltRow2Left).append("/")
+                            .append(s.beltRow2Center.isEmpty() ? "-" : s.beltRow2Center).append("/")
+                            .append(s.beltRow2Right.isEmpty() ? "-" : s.beltRow2Right);
+                }
+                diagBelts.setText(bb.toString());
             }
         }
         if (diagWarnings != null) {

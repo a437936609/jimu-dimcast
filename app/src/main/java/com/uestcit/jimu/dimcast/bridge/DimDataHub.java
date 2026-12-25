@@ -6,6 +6,12 @@ import android.os.SystemClock;
 import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 import com.uestcit.jimu.dimcast.data.DimPreferences;
 import com.uestcit.jimu.dimcast.lyric.LyricDocModel;
+import com.uestcit.jimu.dimcast.signal.SignalKey;
+import com.uestcit.jimu.dimcast.signal.SignalSample;
+import com.uestcit.jimu.dimcast.signal.SignalSource;
+import com.uestcit.jimu.dimcast.signal.VehicleProfile;
+import java.util.Collections;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.json.JSONObject;
@@ -286,6 +292,16 @@ public final class DimDataHub {
             weatherPhenomena = safe(phen); weatherHumidityPct = humidityPct;
             weatherCode = safe(code); weatherCity = safe(city);
         }
+
+        public void setProvenance(Map<SignalKey, SignalSample> prov, VehicleProfile profile) {
+            if (!active) return;
+            if (prov != null) {
+                provenanceSnapshot = prov;
+            }
+            if (profile != null) {
+                vehicleProfile = profile;
+            }
+        }
     }
 
     private static final DimDataHub INSTANCE = new DimDataHub();
@@ -493,6 +509,8 @@ public final class DimDataHub {
     private long trafficLightUpdatedElapsedMs;
 
     // Calibration / user settings cache
+    private volatile Map<SignalKey, SignalSample> provenanceSnapshot = Collections.emptyMap();
+    private volatile VehicleProfile vehicleProfile = VehicleProfile.unknown();
     private int offsetX;
     private int offsetY;
     private float fontScale = 1f;
@@ -971,6 +989,29 @@ public final class DimDataHub {
         applyBatch(w -> w.setWeather(phen, humidityPct, code, city));
     }
 
+    public Map<SignalKey, SignalSample> getProvenanceSnapshot() {
+        return provenanceSnapshot;
+    }
+
+    public SignalSample getSignalSample(SignalKey key) {
+        if (key == null) return null;
+        return provenanceSnapshot.get(key);
+    }
+
+    public SignalSource.TrustLevel getSignalTrust(SignalKey key) {
+        SignalSample s = getSignalSample(key);
+        return (s != null && s.isValid()) ? s.trust : null;
+    }
+
+    public String getSignalBadge(SignalKey key) {
+        SignalSample s = getSignalSample(key);
+        return (s != null && s.isValid() && s.source != null) ? s.source.shortBadge : "";
+    }
+
+    public VehicleProfile getVehicleProfile() {
+        return vehicleProfile;
+    }
+
     private static boolean numChanged(float a, float b, float eps) {
         if (Float.isNaN(a) && Float.isNaN(b)) return false;
         if (Float.isNaN(a) || Float.isNaN(b)) return true;
@@ -1100,6 +1141,16 @@ public final class DimDataHub {
             JSONObject o = new JSONObject();
             o.put("vhalConnected", DimVehicleObserver.isVhalConnected());
             o.put("adaptApiConnected", DimVehicleObserver.isAdaptApiConnected());
+            o.put("bleConnected", DimVehicleObserver.isBleConnected());
+            VehicleProfile vp = vehicleProfile;
+            JSONObject vpJson = new JSONObject();
+            vpJson.put("fingerprint", vp.firmwareFingerprint);
+            vpJson.put("vehicleType", vp.vehicleType);
+            vpJson.put("firmwareGen", vp.firmwareGen.name());
+            vpJson.put("powertrain", vp.powertrain.name());
+            vpJson.put("bleAttached", vp.bleHardwareAttached);
+            vpJson.put("label", vp.shortLabel());
+            o.put("vehicleProfile", vpJson);
             o.put("speedKmh", Float.isFinite(s.speedKmh) ? s.speedKmh : JSONObject.NULL);
             o.put("gear", s.gear);
             o.put("driveMode", s.driveModeLabel);
@@ -1167,6 +1218,22 @@ public final class DimDataHub {
             o.put("weatherHumidityPct", Float.isFinite(s.weatherHumidityPct) ? s.weatherHumidityPct : JSONObject.NULL);
             o.put("weatherCity", s.weatherCity);
             o.put("digest", DimVehicleObserver.getLastLoggedDigest());
+            long nowElapsed = SystemClock.elapsedRealtime();
+            JSONObject sourcesObj = new JSONObject();
+            Map<SignalKey, SignalSample> prov = provenanceSnapshot;
+            for (Map.Entry<SignalKey, SignalSample> e : prov.entrySet()) {
+                SignalSample ss = e.getValue();
+                if (ss == null) continue;
+                JSONObject item = new JSONObject();
+                item.put("source", ss.source != null ? ss.source.name() : "");
+                item.put("badge", ss.source != null ? ss.source.shortBadge : "");
+                item.put("quality", ss.quality.name());
+                item.put("trust", ss.trust.name());
+                item.put("ageMs", ss.timestampElapsedMs > 0L ? Math.max(0L, nowElapsed - ss.timestampElapsedMs) : -1L);
+                item.put("value", ss.formatValue());
+                sourcesObj.put(e.getKey().name(), item);
+            }
+            o.put("signalSources", sourcesObj);
             return o.toString();
         } catch (Throwable ignored) {
             return "{}";

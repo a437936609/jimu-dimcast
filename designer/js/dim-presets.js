@@ -2,7 +2,7 @@
  * 领克 820A 仪表 DIM 预设模板与「车机能力积木库」。
  * 全部默认坐标均已避开原车 A/H 实底区并贴合 1920×720 中央主视区。
  */
-import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r7";
+import { CANVAS_W, CANVAS_H } from "./dim-schema.js?v=td202612r8";
 
 function clone(o) {
   return JSON.parse(JSON.stringify(o));

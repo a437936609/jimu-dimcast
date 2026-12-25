@@ -17,6 +17,7 @@ public final class DimPreferences {
     private static final String KEY_CALIBRATOR = "show_calibrator";
     private static final String KEY_QUICK_BALL = "show_quick_ball";
     private static final String KEY_DEBUG_HUD = "show_debug_hud";
+    private static final String KEY_SIGNAL_OVERRIDES = "signal_priority_overrides";
 
     public static final DimMode DEFAULT_USER_MODE = DimMode.MAP_OVERLAY;
     public static final String DEFAULT_THEME_ID = "default_minimal";
@@ -94,6 +95,15 @@ public final class DimPreferences {
     public boolean isShowDebugHud() { return prefs.getBoolean(KEY_DEBUG_HUD, DEFAULT_SHOW_DEBUG_HUD); }
     public void setShowDebugHud(boolean v) { prefs.edit().putBoolean(KEY_DEBUG_HUD, v).apply(); }
 
+    /**
+     * Optional debug override for {@code VehicleSignalProfile} priority orders, e.g.
+     * {@code "RPM=BLE_IPC,ADAPT_API;SPEED_KMH=VHAL,ADAPT_API"}. Empty uses built-in profile.
+     */
+    public String getSignalPriorityOverrides() { return prefs.getString(KEY_SIGNAL_OVERRIDES, ""); }
+    public void setSignalPriorityOverrides(String raw) {
+        prefs.edit().putString(KEY_SIGNAL_OVERRIDES, raw == null ? "" : raw.trim()).apply();
+    }
+
     /** Resets only layout fine-tune parameters and calibrator overlay, preserving mode and active theme. */
     public void resetTuning() {
         prefs.edit()
@@ -120,6 +130,7 @@ public final class DimPreferences {
                 .putBoolean(KEY_CALIBRATOR, DEFAULT_SHOW_CALIBRATOR)
                 .putBoolean(KEY_QUICK_BALL, DEFAULT_SHOW_QUICK_BALL)
                 .putBoolean(KEY_DEBUG_HUD, DEFAULT_SHOW_DEBUG_HUD)
+                .putString(KEY_SIGNAL_OVERRIDES, "")
                 .apply();
     }
 

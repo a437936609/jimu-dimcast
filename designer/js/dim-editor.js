@@ -26,18 +26,18 @@ import {
   isAmbientAnimationAllowed,
   isParkVideoAllowed,
   validateDimTheme,
-} from "./dim-schema.js?v=td202612r7";
+} from "./dim-schema.js?v=td202612r8";
 import {
   DIM_WIDGET_BLOCKS,
   cloneThemeModel,
   createPresetByKey,
   createPresetMinimal,
-} from "./dim-presets.js?v=td202612r7";
+} from "./dim-presets.js?v=td202612r8";
 import {
   renderDimPreviewPngBytes,
   renderDimToCanvas,
-} from "./dim-preview-renderer.js?v=td202612r7";
-import { buildXtzBlob } from "./xtz-export.js?v=td202612r7";
+} from "./dim-preview-renderer.js?v=td202612r8";
+import { buildXtzBlob } from "./xtz-export.js?v=td202612r8";
 
 function escAttr(val) {
   return String(val ?? "")

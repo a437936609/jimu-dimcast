@@ -2,18 +2,21 @@
 
 > **工程定位**：`com.uestcit.jimu.dimcast`（版本号 ≥ `1.5.8`，`versionCode ≥ 158`）  
 > **适用平台**：领克 05 / 01 / 02 / 03 等高通骁龙 820A 平台车机（`dcy11_a1`，Android 9 SDK 28）  
-> **更新时间**：2026-12-23（已逐项核对 `ecarx.adapterapi.jar`、`DimSignalMapper`、`DimVehicleObserver` 分级采集与 31 项 DCY11-753 无源/假桩/恒0 信号隔离）
+> **更新时间**：2026-12-25（已完成 743/744-ALL 缺失 17 个 AdaptAPI 常量专项清理，保留 `dim-theme/v1` 契约并将 AQI 分级改为国标 HJ 633-2012 分档派生）
 
 > [!WARNING]
-> **820A DCY11-753 不可用信号（31 项 `dcy11Supported: false`）**：
-> 以下信号在实车字节码与 VHAL 核验中已确认无源、为 `mTimestamp=0` 假桩值或 OEM 构造函数写死 `0`，网页设计器默认隐藏并输出 warning，`DimVehicleObserver` 保留动态探测（零无效 IPC、兼容 PHEV / 跨固件）：
+> **820A DCY11-753 不可用信号（33 项 `dcy11Supported: false`）**：
+> 以下信号在实车字节码与 VHAL 核验中已确认无源、为 `mTimestamp=0` 假桩值或 OEM 构造函数写死 `0`，网页设计器默认隐藏并输出 warning；其中 **17 项**在 `743`/`744-ALL` `ecarx.adapterapi.jar` 常量表中缺失且在 `743`/`744-ALL`/`751`/`753` 字节码中均为 0 实现，`DimVehicleObserver` 已移除对应 AdaptAPI 采集（保留 `dim-theme/v1` token 供后续替代源接入）：
 > - **动力与车身（7 项）**：`vehicle.gear`、`vehicle.rpm`、`vehicle.coolantTemp`、`vehicle.handbrake`、`vehicle.allLocked`、`vehicle.lockLabel`、`vehicle.engineState`
 > - **行程与油温（4 项）**：`vehicle.tripDistDayKm`（恒 0）、`vehicle.tripDistEleKm`（恒 0）、`vehicle.tripDistFuelKm`（恒 0）、`vehicle.oilTemp`（假桩 101℃）
 > - **踏板与动态（4 项）**：`vehicle.acceleratorPct`、`vehicle.brakePct`、`vehicle.steeringAngle`、`vehicle.accel`
 > - **安全带与占位（7 项）**：`vehicle.beltDriver`、`vehicle.beltPassenger`、`vehicle.beltUnbuckled`、`vehicle.passengerOccupied`、`vehicle.beltRow2Left`、`vehicle.beltRow2Center`、`vehicle.beltRow2Right`
+> - **故障报警（2 项，2026-12-25 新增标注）**：`vehicle.warnSteeringFault`、`vehicle.warnTransmissionFault`
 > - **车灯与 AutoHold（9 项）**：`vehicle.lightLeftTurn`、`vehicle.lightRightTurn`、`vehicle.hazard`、`vehicle.lightHighBeam`、`vehicle.lightLowBeam`、`vehicle.lightPosition`、`vehicle.lightFogFront`、`vehicle.lightFogRear`、`vehicle.autoHold`
 >
-> **PHEV/EV 保留信号（正常暴露，不受上述清单影响）**：`vehicle.evPct`、`vehicle.rangeEvKm`、`vehicle.avgEle`、`vehicle.avgFeedback`、`vehicle.tripEle`、`vehicle.tripElePct`、`vehicle.chargeRate`、`vehicle.chargeConnected`、`vehicle.warnEvLow`。
+> **跨代说明**：`743` 与 `744-ALL` 的 `ecarx.adapterapi.jar` 字节一致（`SHA-256: 73abd29da53ed4f1…`）；`744-ALL` `AdaptapiService.apk` 另缺 `PA_CP_Door*` / `PA_CP_TrSts`（2,006 vs `753` 2,131 条 PA 信号），经 `getPropertyList()` 自动回落 `BCM_FUNC_DOOR`，详见后续跨代专项。
+>
+> **PHEV/EV 保留信号（正常暴露，不受上述清单影响）**：`vehicle.evPct`、`vehicle.rangeEvKm`（待 `TS_DTEHVBattIndicated` 接入）、`vehicle.avgEle`、`vehicle.avgFeedback`、`vehicle.tripEle`、`vehicle.tripElePct`、`vehicle.chargeRate`、`vehicle.chargeConnected`、`vehicle.warnEvLow`。
 
 ---
 
@@ -80,8 +83,8 @@ flowchart TD
 | **油量百分比** | `{{vehicle.fuelPct}}` | `vehicle.fuelPct` | AdaptAPI `SENSOR_FUEL_LEVEL (0x100600)`<br>兜底: VHAL `FUEL_LEVEL (0x11600307)` | 慢周期 (5000ms) | 底层返回剩余油量 `mL`。读取 `FLT_INFO_FUEL_CAPACITY` 或默认 `55000 mL` 计算 |
 | **电量百分比** | `{{vehicle.evPct}}` | `vehicle.evPct` | AdaptAPI `SENSOR_EV_BATTERY_LEVEL (0x100A00)`<br>兜底: VHAL `EV_BATTERY_LEVEL (0x11600309)` | 慢周期 (5000ms) | 纯油车返回 `-1`，跳过 VHAL（防假100%）；PHEV/HEV 计算 `0 ~ 100%` |
 | **综合续航** | `{{vehicle.rangeKm}}` | `vehicle.rangeKm` | AdaptAPI `SENSOR_ENDURANCE_MILEAGE (0x100800)`<br>兜底: VHAL `RANGE_REMAINING (291504904)` | 慢周期 (5000ms) | 单位 `km`；失效时回落 `fuelR + evR` |
-| **燃油续航** | `{{vehicle.rangeFuelKm}}` | `vehicle.rangeFuelKm` | AdaptAPI `SENSOR_ENDURANCE_FUEL (0x101800)` | 慢周期 (5000ms) | 单位 `km` |
-| **纯电续航** | `{{vehicle.rangeEvKm}}` | `vehicle.rangeEvKm` | AdaptAPI `SENSOR_ENDURANCE_EV (0x101900)` | 慢周期 (5000ms) | 单位 `km` |
+| **燃油续航** | `{{vehicle.rangeFuelKm}}` | `vehicle.rangeFuelKm` | 已移除 `SENSOR_ENDURANCE_FUEL (0x101800)`；当前由 `rangeKm` 兜底（候选 `TS_DTEIndicated`） | 慢周期 (5000ms) | 非 EV 时回落 `rangeKm`，单位 `km` |
+| **纯电续航** | `{{vehicle.rangeEvKm}}` | `vehicle.rangeEvKm` | 已移除 `SENSOR_ENDURANCE_EV (0x101900)`（743/744 缺失且 751/753 0 实现；候选 `TS_DTEHVBattIndicated`） | 保留 token | 当前输出 `NaN`（待 PHEV 私有 VHAL 接入） |
 | **平均油耗** | `{{vehicle.avgFuel}}` | `vehicle.avgFuel` | `ITripData.IAvgEnergyInfo.getAvgFuelConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `L/100km` |
 | **平均电耗** | `{{vehicle.avgEle}}` | `vehicle.avgEle` | `ITripData.IAvgEnergyInfo.getAvgEleConsumption()` | `ITripListener` + 5000ms 兜底 | 单位 `kWh/100km` |
 | **能量回收** | `{{vehicle.avgFeedback}}` | `vehicle.avgFeedback` | `ITripData.IAvgEnergyInfo.getAvgEnergyFeedback()` | `ITripListener` + 5000ms 兜底 | 单位 `kWh` |
@@ -106,10 +109,10 @@ flowchart TD
 | **右后胎压** | `{{vehicle.tireRR}}` | `vehicle.tireRR` | AdaptAPI `TPMS.getTireState(4).getPressure()` | `ITireStateMonitor` + 2s 兜底 | 独立 30s TTL（已移除 `readTire(0)` 与跨轴复制）；超期显示 `--` |
 | **胎压报警** | `{{vehicle.tireWarn}}` | - | AdaptAPI `TPMS.getTireState(i).getTireWarning()` | `ITireStateMonitor` + 2s 兜底 | `0→正常, 1→轻警示, 2→重警示, 3→传感器故障` |
 | **冷却水温** | `{{vehicle.coolantTemp}}` | `vehicle.coolantTemp` | AdaptAPI `SENSOR_COOLANT_TEMP (0x100F00)` | 慢周期 (5000ms) | 底层半度单位，`raw / 2.0`，单位 `°C` |
-| **方向盘转角** | `{{vehicle.steeringAngle}}` | `vehicle.steeringAngle` | AdaptAPI `SENSOR_STEERING_ANGLE (1052672)` | 快周期 (250ms) | 单位 `deg` |
-| **纵向加速度** | `{{vehicle.accel}}` | `vehicle.accel` | AdaptAPI `SENSOR_CAR_ACCEL (1054464)` | 快周期 (250ms) | 单位 `m/s²` |
-| **油门开度** | `{{vehicle.acceleratorPct}}` | `vehicle.acceleratorPct` | AdaptAPI `SENSOR_ACCELERATOR_DEPTH (1053696)` | 快周期 (250ms) | 范围 `0 ~ 100%` |
-| **刹车行程** | `{{vehicle.brakePct}}` | `vehicle.brakePct` | AdaptAPI `SENSOR_BRAKE_DEPTH (1053440)` | 快周期 (250ms) | 范围 `0 ~ 100%` |
+| **方向盘转角** | `{{vehicle.steeringAngle}}` | `vehicle.steeringAngle` | 已移除 AdaptAPI `SENSOR_STEERING_ANGLE (0x101000)`（743/744 缺失、撞 `ISystemMode` 且 751/753 0 实现） | 保留 token | 当前输出 `NaN`（待私有 VHAL / OBD） |
+| **纵向加速度** | `{{vehicle.accel}}` | `vehicle.accel` | 已移除 AdaptAPI `SENSOR_CAR_ACCEL (0x101700)`（743/744 缺失且 751/753 0 实现） | 保留 token | 当前输出 `NaN`（后续可由 `Δspeed/Δt` 或 IMU/OBD 派生） |
+| **油门开度** | `{{vehicle.acceleratorPct}}` | `vehicle.acceleratorPct` | 已移除 AdaptAPI `SENSOR_ACCELERATOR_DEPTH (0x101400)`（743/744 缺失且 751/753 0 实现） | 保留 token | 当前输出 `NaN`（待私有 VHAL / OBD） |
+| **刹车行程** | `{{vehicle.brakePct}}` | `vehicle.brakePct` | 已移除 AdaptAPI `SENSOR_BRAKE_DEPTH (0x101300)`（743/744 缺失且 751/753 0 实现） | 保留 token | 当前输出 `NaN`（待私有 VHAL / OBD） |
 
 ### 2.4 车身门窗、门锁与微环境（Body, Doors, Locks & Cabin）
 
@@ -126,7 +129,7 @@ flowchart TD
 | **车内温度** | `{{vehicle.tempIndoor}}` | `vehicle.tempIndoor` | AdaptAPI `SENSOR_TEMP_INDOOR (0x100C00)` | 慢周期 (5000ms) | 公式 `raw / 2.0`，单位 `°C` |
 | **室外 AQI** | `{{vehicle.aqiAmbient}}` | `vehicle.aqiAmbient` | AdaptAPI `SENSOR_AQI_AMBIENT (0x100400)`<br>兜底: `com.ecarx.smartcloud` 天气服务 | 慢周期 (5000ms) | 空气质量指数数值（如 `38`） |
 | **车内 AQI** | `{{vehicle.aqiIndoor}}` | `vehicle.aqiIndoor` | AdaptAPI `SENSOR_AQI_INDOOR (0x100500)` | 慢周期 (5000ms) | 空气质量指数数值 |
-| **AQI 分级** | `{{vehicle.aqiAmbientLevel}}`<br>`{{vehicle.aqiIndoorLevel}}` | - | AdaptAPI `SENSOR_AQI_LEVEL_AMBIENT (0x202300)`<br>AdaptAPI `SENSOR_AQI_LEVEL_INDOOR (0x202400)` | 慢周期 (5000ms) | 仅保留 `ecarx.adapterapi.jar` 实签 `ISensorEvent.AQI_LEVEL_*` (`2106113..2106118`) → `1..6`：`优/良/轻度/中度/重度/严重`（已移除无实签的室内推测区间 `2106369..2106374`） |
+| **AQI 分级** | `{{vehicle.aqiAmbientLevel}}`<br>`{{vehicle.aqiIndoorLevel}}` | - | 已移除 `SENSOR_AQI_LEVEL_* (0x202300/2400)`；改由 `aqiAmbient`（天气兜底）与 `SENSOR_AQI_INDOOR (0x100500)` **按国标 HJ 633-2012 分档派生** | 慢周期 (5000ms) | `0–50→1 优`, `51–100→2 良`, `101–150→3 轻度`, `151–200→4 中度`, `201–300→5 重度`, `>300→6 严重`；*`PaClAqInsideIndex` 量纲待上车复核* |
 | **PM2.5 浓度** | `{{vehicle.pm25Ambient}}`<br>`{{vehicle.pm25Indoor}}` | 同左 | AdaptAPI `SENSOR_PM25_AMBIENT (0x100200)`<br>AdaptAPI `SENSOR_PM25_INDOOR (0x100300)` | 慢周期 (5000ms) | 单位 `μg/m³` |
 | **车内 CO₂** | `{{vehicle.co2Indoor}}` | `vehicle.co2Indoor` | AdaptAPI `SENSOR_CO2_INDOOR (0x100D00)` | 慢周期 (5000ms) | 单位 `ppm` |
 | **雨量感应** | `{{vehicle.rain}}` | `vehicle.rain` | AdaptAPI `SENSOR_RAIN (0x100E00)` | 慢周期 (5000ms) | 感应等级 |
@@ -141,26 +144,26 @@ flowchart TD
 
 | 信号名称 | 模板 Token / 绑定 Key | 数值 Bind | 底层来源与常量定义 | 采样模式与频率 | 单位换算 / 映射逻辑 |
 |---|---|---|---|---|---|
-| **发动机状态** | `{{vehicle.engineState}}` | - | AdaptAPI `SENSOR_ENGINE_STATE (0x201600)` | 慢周期 (5000ms) | `"熄火"` / `"起动中"` / `"停机中"` / `"运行"` / `"故障"` |
+| **发动机状态** | `{{vehicle.engineState}}` | - | 已移除 AdaptAPI `SENSOR_ENGINE_STATE (0x201600)`（743/744 缺失且 751/753 0 实现） | 保留 token | 当前输出 `""`（待真实 RPM / 点火态 / OBD 推导） |
 | **点火状态** | `{{vehicle.ignitionState}}` | - | AdaptAPI `SENSOR_IGNITION_STATE (0x200100)` | 慢周期 (5000ms) | `"锁车"` / `"OFF"` / `"ACC"` / `"ON"` / `"START"` / `"行驶"`（DCY11 实测：`USAGE_MODE_STATUS=13 DRIVING` 在车辆就绪静止挂 P 时亦为 `13`） |
 | **机油油位** | `{{vehicle.oilLevel}}` | - | AdaptAPI `SENSOR_ENGINE_OIL_LEVEL (0x200400)` | 慢周期 (5000ms) | `"正常"` / `"偏低"` / `"过低"` / `"过高"` |
-| **安全带状态** | `{{vehicle.beltDriver}}`<br>`{{vehicle.beltPassenger}}`<br>`{{vehicle.beltRow2Left/Right/Center}}` | - | AdaptAPI `SENSOR_SAFE_BELT_DRIVER (0x201200)` / `PASSENGER (0x201300)` / `ROW2_LEFT (0x201800)` / `ROW2_RIGHT (0x201900)` / `ROW2_CENTER (0x201A00)` | 慢周期 (5000ms) | `"已系"` / `"未系"` |
-| **副驾乘员占位** | `{{vehicle.passengerOccupied}}` | - | AdaptAPI `SENSOR_SEAT_OCC_PASSENGER (0x203400)` | 慢周期 (5000ms) | `true` / `false` |
-| **未系安全带** | `{{vehicle.beltUnbuckled}}` | - | 同上 | 慢周期 (5000ms) | 主驾未系，或副驾有乘员且未系时为 `true` |
+| **安全带状态** | `{{vehicle.beltDriver}}`<br>`{{vehicle.beltPassenger}}`<br>`{{vehicle.beltRow2Left/Right/Center}}` | - | 主/副驾保留 AdaptAPI `0x201200/201300`；**二排 `0x201800/1900/1A00` 已移除**（743/744 缺失且 751/753 0 实现） | 慢周期 (5000ms) | `"已系"` / `"未系"`；二排当前输出 `""`（待 U16 私有 VHAL / OBD） |
+| **副驾乘员占位** | `{{vehicle.passengerOccupied}}` | - | 已移除 AdaptAPI `SENSOR_SEAT_OCC_PASSENGER (0x203400)`（743/744 缺失且 751/753 0 实现） | 保留 token | 当前输出 `false`（待 U16 私有 VHAL / OBD） |
+| **未系安全带** | `{{vehicle.beltUnbuckled}}` | - | 同上 | 慢周期 (5000ms) | 当前仅依据主驾未系判定 |
 | **低燃油报警** | `{{vehicle.warnFuelLow}}` | - | AdaptAPI `SENSOR_WARN_FUEL_RED (0x300100)` | 慢周期 (5000ms) | 有警示返回 `"报警"`，否则为空串 |
 | **动力低电报警** | `{{vehicle.warnEvLow}}` | - | AdaptAPI `SENSOR_WARN_EV_BATTERY_LOW (0x300200)` | 慢周期 (5000ms) | 有警示返回 `"报警"`，否则为空串 |
 | **机油压力报警** | `{{vehicle.warnOilPressure}}` | - | AdaptAPI `SENSOR_WARN_ENGINE_OIL_PRESSURE (0x300300)` | 慢周期 (5000ms) | 有警示返回 `"报警"`，否则为空串 |
 | **水温过高报警** | `{{vehicle.warnCoolantHigh}}` | - | AdaptAPI `SENSOR_WARN_ENGINE_COOLANT_TEMP_HIGH (0x300400)` | 慢周期 (5000ms) | 有警示返回 `"报警"`，否则为空串 |
 | **变速箱温报警** | `{{vehicle.warnTransTempHigh}}`| - | AdaptAPI `SENSOR_WARN_TRANSMISSION_TEMP_HIGH (0x300500)` | 慢周期 (5000ms) | 有警示返回 `"报警"`，否则为空串 |
-| **变速箱/转向故障** | `{{vehicle.warnTransmissionFault}}` / `{{vehicle.warnSteeringFault}}` | - | AdaptAPI `0x300600` / `0x300700` | 慢周期 (5000ms) | 有警示返回 `"报警"`，并入 `warnActive` |
+| **变速箱/转向故障** | `{{vehicle.warnTransmissionFault}}` / `{{vehicle.warnSteeringFault}}` | - | 已移除 AdaptAPI `0x300600` / `0x300700`（743/744 缺失且 751/753 0 实现；已标 `dcy11Supported: false`） | 保留 token | 当前输出 `""`（待 DTC / UDS / 私有 VHAL） |
 | **活动报警总开关**| `{{vehicle.warnActive}}` | - | 上述 7 项报警综合判定 | 慢周期 (5000ms) | 任一报警活动时为 `true` |
 
 ### 2.6 车灯与信号指示（Lighting & Indicators，Phase 6 实车拓展）
 
 | 信号名称 | 模板 Token / 绑定 Key | 数值 Bind | 底层来源与常量定义 | 采样模式与频率 | 单位换算 / 映射逻辑 |
 |---|---|---|---|---|---|
-| **左转向灯** | `{{vehicle.lightLeftTurn}}` | - | VHAL `TURN_SIGNAL_STATE (0x11400408)`<br>AdaptAPI `BCM_FUNC_LIGHT_LEFT_TRUN_SIGNAL (553980160)` | **On-Change** + 2000ms 兜底 | `true` 为闪烁激活，`false` 为关闭（5s TTL 防粘连） |
-| **右转向灯** | `{{vehicle.lightRightTurn}}` | - | VHAL `TURN_SIGNAL_STATE (0x11400408)`<br>AdaptAPI `BCM_FUNC_LIGHT_RIGHT_TRUN_SIGNAL (553980416)` | **On-Change** + 2000ms 兜底 | 同上 |
+| **左转向灯** | `{{vehicle.lightLeftTurn}}` | - | 仅 VHAL `TURN_SIGNAL_STATE (0x11400408)` 动态门控（已移除 AdaptAPI `BCM_FUNC_LIGHT_LEFT_TRUN_SIGNAL`） | **On-Change** + 2000ms 兜底 | `true` 为闪烁激活，`false` 为关闭（5s TTL 防粘连） |
+| **右转向灯** | `{{vehicle.lightRightTurn}}` | - | 仅 VHAL `TURN_SIGNAL_STATE (0x11400408)` 动态门控（已移除 AdaptAPI `BCM_FUNC_LIGHT_RIGHT_TRUN_SIGNAL`） | **On-Change** + 2000ms 兜底 | 同上 |
 | **危险双闪报警灯** | `{{vehicle.hazard}}` | - | VHAL `HAZARD_LIGHTS_STATE (0x11400403)`<br>AdaptAPI `BCM_FUNC_LIGHT_HAZARD_FLASHERS (553979648)` | **On-Change** + 2000ms 兜底 | 同上 |
 | **远光灯** | `{{vehicle.lightHighBeam}}` | - | VHAL `HIGH_BEAM_LIGHTS_STATE (0x1140040B)`<br>AdaptAPI `BCM_FUNC_LIGHT_MAIN_BEAM (553976320)` | **On-Change** + 2000ms 兜底 | 同上 |
 | **近光灯** | `{{vehicle.lightLowBeam}}` | - | VHAL `HEADLIGHTS_STATE (0x1140040A)`<br>AdaptAPI `BCM_FUNC_LIGHT_DIPPED_BEAM (553976064)` | **On-Change** + 2000ms 兜底 | 同上 |

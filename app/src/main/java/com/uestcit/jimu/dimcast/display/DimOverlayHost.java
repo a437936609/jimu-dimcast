@@ -17,6 +17,7 @@ import com.uestcit.jimu.dimcast.data.DimDataSnapshot;
 import com.uestcit.jimu.dimcast.mode.DimMode;
 import com.uestcit.jimu.dimcast.mode.DimSafetyGate;
 import com.uestcit.jimu.dimcast.mode.DimVisualState;
+import com.uestcit.jimu.dimcast.signal.SignalKey;
 import com.uestcit.jimu.dimcast.theme.DimThemeModel;
 import com.uestcit.jimu.dimcast.theme.DimThemePackageReader;
 import com.uestcit.jimu.dimcast.theme.TightBoundsCalculator;
@@ -33,6 +34,7 @@ import java.io.File;
 public final class DimOverlayHost {
     private static final String TAG = "DimOverlayHost";
     private static final long FAST_TICK_MS = 50L;   // 20 FPS max for karaoke lyric / spin
+    private static final long MIN_RENDER_INTERVAL_MS = FAST_TICK_MS; // 20 FPS coalescing cap for high-rate signal ingress
     private static final long SLOW_TICK_MS = 1000L; // 1 Hz for clock
     private static final long MISSING_DISPLAY_WARN_INTERVAL_MS = 15_000L;
 
@@ -41,6 +43,8 @@ public final class DimOverlayHost {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable onAttachStateChanged;
     private long lastMissingDisplayWarnMs;
+    private boolean renderCoalescedPending;
+    private long lastRenderElapsedMs;
 
     private Display dimDisplay;
     private WindowManager dimWm;
@@ -86,6 +90,17 @@ public final class DimOverlayHost {
         @Override
         public void run() {
             if (!stateUsesOverlay(currentState) || !attached) {
+                return;
+            }
+            renderNow();
+        }
+    };
+
+    private final Runnable coalescedRenderTask = new Runnable() {
+        @Override
+        public void run() {
+            renderCoalescedPending = false;
+            if (!stateUsesOverlay(currentState)) {
                 return;
             }
             renderNow();
@@ -170,15 +185,34 @@ public final class DimOverlayHost {
     }
 
     public void requestRender() {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            renderNow();
-        } else {
-            main.post(this::renderNow);
+        main.post(() -> {
+            if (renderCoalescedPending || !stateUsesOverlay(currentState)) {
+                return;
+            }
+            long now = android.os.SystemClock.elapsedRealtime();
+            long elapsed = now - lastRenderElapsedMs;
+            if (lastRenderElapsedMs == 0L || elapsed < 0L || elapsed >= MIN_RENDER_INTERVAL_MS) {
+                renderNow();
+            } else {
+                renderCoalescedPending = true;
+                main.postDelayed(coalescedRenderTask, MIN_RENDER_INTERVAL_MS - elapsed);
+            }
+        });
+    }
+
+    /** Pure-Java helper deciding render delay (0 = render now, &gt;0 = coalesce delay ms). */
+    public static long computeCoalesceDelayMs(long lastRenderMs, long nowMs, long minIntervalMs) {
+        if (minIntervalMs <= 0L || lastRenderMs <= 0L || nowMs < lastRenderMs) {
+            return 0L;
         }
+        long elapsed = nowMs - lastRenderMs;
+        return elapsed >= minIntervalMs ? 0L : (minIntervalMs - elapsed);
     }
 
     public void destroy() {
         main.removeCallbacks(tickTask);
+        main.removeCallbacks(coalescedRenderTask);
+        renderCoalescedPending = false;
         detachWindow();
         if (displayManager != null) {
             try {
@@ -289,6 +323,9 @@ public final class DimOverlayHost {
     }
 
     private void renderNow() {
+        main.removeCallbacks(coalescedRenderTask);
+        renderCoalescedPending = false;
+        lastRenderElapsedMs = android.os.SystemClock.elapsedRealtime();
         if (!stateUsesOverlay(currentState)) {
             lastMissingDisplayWarnMs = 0L;
             detachWindow();
@@ -315,7 +352,10 @@ public final class DimOverlayHost {
         DimThemeModel model = renderPkg.model;
 
         File activeVid = activeParkVideoForState(currentState);
-        boolean allowParkVideo = activeVid != null && DimSafetyGate.isParkVideoAllowed(currentState, snap);
+        boolean allowParkVideo = activeVid != null && DimSafetyGate.isParkVideoAllowed(
+                currentState, snap,
+                DimDataHub.get().getSignalTrust(SignalKey.SPEED_KMH),
+                DimDataHub.get().getSignalTrust(SignalKey.GEAR));
         if (parkVideo != null) {
             parkVideo.setVideoFile(activeVid);
             parkVideo.setAllowed(allowParkVideo);
@@ -451,6 +491,8 @@ public final class DimOverlayHost {
         lastWinH = -1;
         lastFormat = -1;
         main.removeCallbacks(tickTask);
+        main.removeCallbacks(coalescedRenderTask);
+        renderCoalescedPending = false;
         if (wasAttached) {
             notifyAttachStateChanged();
         }
@@ -458,7 +500,10 @@ public final class DimOverlayHost {
 
     private boolean isParkVideoActive() {
         return parkVideo != null && currentState.isFullscreenTheme() && parkVideoFile != null
-                && DimSafetyGate.isParkVideoAllowed(currentState, DimDataHub.get().snapshot());
+                && DimSafetyGate.isParkVideoAllowed(
+                        currentState, DimDataHub.get().snapshot(),
+                        DimDataHub.get().getSignalTrust(SignalKey.SPEED_KMH),
+                        DimDataHub.get().getSignalTrust(SignalKey.GEAR));
     }
 
     private long computeNextTickMs() {

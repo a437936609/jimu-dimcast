@@ -4,8 +4,8 @@
  * - 3 套可直接复制的 AI Prompt（全套策划 / 生图模板 / AI 编程助手）
  * - 可下载的 lynkco-theme-ai-guide.md 与 lynkco-theme-slots.json
  */
-import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612r7";
-import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612r7";
+import { listProApps, buildLogicalSlots } from "./pro-rro.js?v=td202612r8";
+import { DIM_LAYER_TYPES, DIM_LIMITS, DIM_TOKENS } from "./dim-schema.js?v=td202612r8";
 
 export const AI_PROMPTS = {
   midjourney: `=== ① 领克 820A 仪表盘背景（1920×720 · 超宽 8:3）===

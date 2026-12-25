@@ -32,6 +32,7 @@ DCY11_UNSUPPORTED_TOKENS = {
     "vehicle.lightLowBeam", "vehicle.lightPosition", "vehicle.lightFogFront", "vehicle.lightFogRear",
     "vehicle.autoHold", "vehicle.tripDistEleKm", "vehicle.tripDistFuelKm",
     "vehicle.passengerOccupied", "vehicle.beltRow2Left", "vehicle.beltRow2Center", "vehicle.beltRow2Right",
+    "vehicle.warnSteeringFault", "vehicle.warnTransmissionFault",
 }
 DCY11_UNSUPPORTED_WHEN = {
     "beltUnbuckled", "lightLeftTurn", "lightRightTurn", "hazard",
