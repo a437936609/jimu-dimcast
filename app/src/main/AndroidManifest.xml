@@ -31,8 +31,14 @@
     <!-- 系统应用自主配置 NotificationListenerService 监听器与媒体控制 -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
-    <!-- Existing HFP/A2DP phone-connection & battery readout (no BLE scan / location perms yet) -->
+    <!-- Existing HFP/A2DP phone-connection & battery readout + local JimuOBD BLE control (NO INTERNET perm) -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
 
     <application
         android:name=".DimCastApp"
@@ -121,6 +127,8 @@
                 <action android:name="com.uestcit.jimu.dimcast.ACTION_RELOAD_THEMES" />
                 <action android:name="com.uestcit.jimu.dimcast.ACTION_SYNC_XTZ_DIM" />
                 <action android:name="com.uestcit.jimu.dimcast.ACTION_QUERY_STATE" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_OBD_CMD" />
+                <action android:name="com.uestcit.jimu.dimcast.ACTION_OBD_BLE_OTA" />
             </intent-filter>
         </receiver>
 

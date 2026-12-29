@@ -37,6 +37,24 @@ public final class DimDataSnapshot {
     public final int naviCameraType;
     public final int naviCameraDistM;
     public final int naviCameraSpeed;
+    public final int naviCurSpeed;
+    public final int naviLimitedSpeed;
+    public final int overspeedAlertLevel;            // 0=none, 1=mild, 2=severe/interval
+    public final int overspeedAlertLimitKmh;
+    public final String overspeedAlertSource;        // NONE / PREVIEW / AMAP_NATIVE / FALLBACK_10001
+    public final String overspeedAlertPolicy;        // CAMERA_ANY / CAMERA_OVER_9_PCT / AMAP_STRICT / OFF
+    public final boolean overspeedNativeFresh;
+    public final boolean overspeedPreviewActive;
+    public final boolean overspeedPreviewNightSim;
+    public final long overspeedAlertExpiresElapsedMs;
+    public final boolean overspeedAllowInTheme;
+    public final String overspeedColorStyle;         // CRIMSON / AMBER_RED
+    public final String overspeedEdgeScope;          // FULL_CURVE / SIDES_ONLY
+    public final int overspeedIntensityPct;          // 40..150 (default 115)
+    public final int overspeedWidthPct;              // 50..160 (default 110)
+    public final int overspeedPulseSpeedPct;         // 0=steady, 50..180 (default 120)
+    public final int overspeedNightIntensityPct;     // 30..100 (default 65)
+    public final int overspeedCanOffsetKmh;          // 0..15 (default 5)
     public final String naviSapaName;
     public final int naviSapaDistM;
     public final boolean naviLaneEnabled;
@@ -220,6 +238,25 @@ public final class DimDataSnapshot {
         this.naviCameraType = Math.max(0, b.naviCameraType);
         this.naviCameraDistM = Math.max(0, b.naviCameraDistM);
         this.naviCameraSpeed = Math.max(0, b.naviCameraSpeed);
+        this.naviCurSpeed = Math.max(0, b.naviCurSpeed);
+        this.naviLimitedSpeed = Math.max(0, b.naviLimitedSpeed);
+        this.overspeedAlertLevel = Math.max(0, Math.min(2, b.overspeedAlertLevel));
+        this.overspeedAlertLimitKmh = Math.max(0, b.overspeedAlertLimitKmh);
+        this.overspeedAlertSource = safe(b.overspeedAlertSource);
+        this.overspeedAlertPolicy = safe(b.overspeedAlertPolicy);
+        this.overspeedNativeFresh = b.overspeedNativeFresh;
+        this.overspeedPreviewActive = b.overspeedPreviewActive;
+        this.overspeedPreviewNightSim = b.overspeedPreviewNightSim;
+        this.overspeedAlertExpiresElapsedMs = Math.max(0L, b.overspeedAlertExpiresElapsedMs);
+        this.overspeedAllowInTheme = b.overspeedAllowInTheme;
+        this.overspeedColorStyle = safe(b.overspeedColorStyle);
+        this.overspeedEdgeScope = safe(b.overspeedEdgeScope);
+        this.overspeedIntensityPct = Math.max(40, Math.min(150, b.overspeedIntensityPct));
+        this.overspeedWidthPct = Math.max(50, Math.min(160, b.overspeedWidthPct));
+        this.overspeedPulseSpeedPct = b.overspeedPulseSpeedPct <= 0
+                ? 0 : Math.max(50, Math.min(180, b.overspeedPulseSpeedPct));
+        this.overspeedNightIntensityPct = Math.max(30, Math.min(100, b.overspeedNightIntensityPct));
+        this.overspeedCanOffsetKmh = Math.max(0, Math.min(15, b.overspeedCanOffsetKmh));
         this.naviSapaName = safe(b.naviSapaName);
         this.naviSapaDistM = Math.max(0, b.naviSapaDistM);
         this.naviLaneEnabled = b.naviLaneEnabled;
@@ -519,6 +556,25 @@ public final class DimDataSnapshot {
         public String naviRoadName = "", naviCurRoadName = "", naviArrowSvg = "", naviSapaName = "", naviLaneIcons = "";
         public int naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec, naviTurnId;
         public int naviCameraType, naviCameraDistM, naviCameraSpeed, naviSapaDistM, naviLaneCount;
+        public int naviCurSpeed, naviLimitedSpeed;
+        public int overspeedAlertLevel, overspeedAlertLimitKmh;
+        public String overspeedAlertSource = "NONE";
+        public String overspeedAlertPolicy = DimPreferences.DEFAULT_OVERSPEED_ALERT_POLICY.name();
+        public boolean overspeedNativeFresh, overspeedPreviewActive, overspeedPreviewNightSim;
+        public long overspeedAlertExpiresElapsedMs;
+        public boolean overspeedAllowInTheme = true;
+        public String overspeedColorStyle = "CRIMSON";
+        public String overspeedEdgeScope = "FULL_CURVE";
+        public int overspeedIntensityPct =
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.DEFAULT_OVERSPEED_INTENSITY_PCT;
+        public int overspeedWidthPct =
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.DEFAULT_OVERSPEED_WIDTH_PCT;
+        public int overspeedPulseSpeedPct =
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.DEFAULT_OVERSPEED_PULSE_SPEED_PCT;
+        public int overspeedNightIntensityPct =
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.DEFAULT_OVERSPEED_NIGHT_INTENSITY_PCT;
+        public int overspeedCanOffsetKmh =
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.DEFAULT_OVERSPEED_CAN_OFFSET_KMH;
         public boolean naviLaneEnabled;
         public int naviTrafficLightCount;
         public int naviTrafficLightStatus = -1;
@@ -620,6 +676,41 @@ public final class DimDataSnapshot {
             this.naviTrafficLightSeconds = seconds;
             this.naviTrafficLightWaitRound = Math.max(0, waitRound);
             this.naviTrafficLightsJson = json == null ? "" : json;
+            return this;
+        }
+
+        public Builder naviSpeeds(int curSpeed, int limitedSpeed) {
+            this.naviCurSpeed = Math.max(0, curSpeed);
+            this.naviLimitedSpeed = Math.max(0, limitedSpeed);
+            return this;
+        }
+
+        public Builder overspeedAlert(
+                int level, int limitKmh, String source, String policy,
+                boolean nativeFresh, boolean previewActive, long expiresAtElapsedMs) {
+            this.overspeedAlertLevel = Math.max(0, Math.min(2, level));
+            this.overspeedAlertLimitKmh = Math.max(0, limitKmh);
+            this.overspeedAlertSource = source == null ? "NONE" : source;
+            this.overspeedAlertPolicy = policy == null ? DimPreferences.DEFAULT_OVERSPEED_ALERT_POLICY.name() : policy;
+            this.overspeedNativeFresh = nativeFresh;
+            this.overspeedPreviewActive = previewActive;
+            this.overspeedAlertExpiresElapsedMs = Math.max(0L, expiresAtElapsedMs);
+            return this;
+        }
+
+        public Builder overspeedConfig(
+                boolean allowInTheme, String colorStyle, String edgeScope,
+                int intensityPct, int widthPct, int pulseSpeedPct,
+                int nightIntensityPct, int canOffsetKmh, boolean previewNightSim) {
+            this.overspeedAllowInTheme = allowInTheme;
+            this.overspeedColorStyle = colorStyle == null ? "CRIMSON" : colorStyle;
+            this.overspeedEdgeScope = edgeScope == null ? "FULL_CURVE" : edgeScope;
+            this.overspeedIntensityPct = intensityPct;
+            this.overspeedWidthPct = widthPct;
+            this.overspeedPulseSpeedPct = pulseSpeedPct;
+            this.overspeedNightIntensityPct = nightIntensityPct;
+            this.overspeedCanOffsetKmh = canOffsetKmh;
+            this.overspeedPreviewNightSim = previewNightSim;
             return this;
         }
 

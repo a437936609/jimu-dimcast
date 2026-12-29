@@ -42,6 +42,7 @@ public class DimMediaListenerService extends NotificationListenerService {
 
     private MediaSessionManager sessionManager;
     private MediaController activeController;
+    private String lastTrackSignature = "";
     private String lastArtSignature = "";
     private Bitmap lastLoadedArt;
     private volatile boolean alive;
@@ -167,6 +168,7 @@ public class DimMediaListenerService extends NotificationListenerService {
         alive = false;
         main.removeCallbacksAndMessages(null);
         detachController();
+        lastTrackSignature = "";
         lastArtSignature = "";
         lastLoadedArt = null;
         if (sessionManager != null) {
@@ -196,6 +198,7 @@ public class DimMediaListenerService extends NotificationListenerService {
         alive = false;
         main.removeCallbacksAndMessages(null);
         detachController();
+        lastTrackSignature = "";
         lastArtSignature = "";
         lastLoadedArt = null;
         if (sessionManager != null) {
@@ -341,6 +344,58 @@ public class DimMediaListenerService extends NotificationListenerService {
         return activeController != null && pkg != null && pkg.equals(activeController.getPackageName());
     }
 
+    enum CoverUpdateAction {
+        NONE,
+        APPLY_BITMAP,
+        LOAD_URI_KEEP_LAST,
+        LOAD_URI_CLEAR_OLD,
+        LOAD_JIMU_FALLBACK_KEEP_LAST,
+        LOAD_JIMU_FALLBACK_CLEAR_OLD,
+        CLEAR_OLD
+    }
+
+    /**
+     * Pure, JVM-testable cover update policy:
+     * preserves {@code lastLoadedArt} while asynchronously fetching on the same track (preventing
+     * play/pause or metadata-refresh blank flashes), while still clearing stale art on track switch.
+     */
+    static CoverUpdateAction decideCoverUpdateAction(
+            boolean hasMeta,
+            boolean sameTrack,
+            boolean hasRawBitmap,
+            boolean hasArtUri,
+            boolean isJimuMusicPkg,
+            boolean sigChanged,
+            boolean maybeArtChanged,
+            boolean hasLoadedArt) {
+        if (!hasMeta) {
+            return sigChanged ? CoverUpdateAction.CLEAR_OLD : CoverUpdateAction.NONE;
+        }
+        if (!maybeArtChanged && !sigChanged && hasLoadedArt) {
+            return CoverUpdateAction.NONE;
+        }
+        if (hasRawBitmap) {
+            return CoverUpdateAction.APPLY_BITMAP;
+        }
+        if (hasArtUri) {
+            if (sameTrack) {
+                return (sigChanged || !hasLoadedArt)
+                        ? CoverUpdateAction.LOAD_URI_KEEP_LAST
+                        : CoverUpdateAction.NONE;
+            }
+            return CoverUpdateAction.LOAD_URI_CLEAR_OLD;
+        }
+        if (isJimuMusicPkg) {
+            if (sameTrack) {
+                return (sigChanged || !hasLoadedArt)
+                        ? CoverUpdateAction.LOAD_JIMU_FALLBACK_KEEP_LAST
+                        : CoverUpdateAction.NONE;
+            }
+            return CoverUpdateAction.LOAD_JIMU_FALLBACK_CLEAR_OLD;
+        }
+        return (!sameTrack || sigChanged) ? CoverUpdateAction.CLEAR_OLD : CoverUpdateAction.NONE;
+    }
+
     private void pushFromController(MediaController c, boolean maybeArtChanged) {
         if (c == null) return;
         try {
@@ -388,34 +443,65 @@ public class DimMediaListenerService extends NotificationListenerService {
                 }
             }
             String bmpSig = computeBitmapSignature(rawBmp);
-            String artSig = pkg + "|" + title + "|" + album + "|" + artUriStr + "|" + bmpSig;
+            String trackSig = pkg + "|" + title + "|" + album;
+            String artSig = trackSig + "|" + artUriStr + "|" + bmpSig;
+            boolean sameTrack = !TextUtils.isEmpty(lastTrackSignature) && trackSig.equals(lastTrackSignature);
             boolean sigChanged = !artSig.equals(lastArtSignature);
-            if (maybeArtChanged || sigChanged || (lastLoadedArt == null && meta != null)) {
+            boolean hasLoadedArt = lastLoadedArt != null && !lastLoadedArt.isRecycled();
+            CoverUpdateAction action = decideCoverUpdateAction(
+                    meta != null,
+                    sameTrack,
+                    rawBmp != null,
+                    !TextUtils.isEmpty(artUriStr),
+                    "com.uestcit.jimu.music".equals(pkg),
+                    sigChanged,
+                    maybeArtChanged,
+                    hasLoadedArt);
+            if (meta != null) {
+                lastTrackSignature = trackSig;
+            } else if (sigChanged) {
+                lastTrackSignature = "";
+            }
+            if (maybeArtChanged || sigChanged || (!hasLoadedArt && meta != null)) {
                 lastArtSignature = artSig;
-                if (meta != null) {
-                    if (rawBmp != null) {
-                        art = downscaleIfNeeded(rawBmp, 256);
-                        lastLoadedArt = art;
-                        artChanged = true;
-                    } else if (!TextUtils.isEmpty(artUriStr) && (sigChanged || maybeArtChanged || lastLoadedArt == null)) {
-                        art = null;
-                        lastLoadedArt = null;
-                        artChanged = true;
-                        loadArtFromUriAsync(artSig, artUriStr, pkg, title, artist, album, dur, playing, pos, speed);
-                    } else if ("com.uestcit.jimu.music".equals(pkg)) {
-                        art = null;
-                        lastLoadedArt = null;
-                        artChanged = true;
-                        loadArtFromUriAsync(artSig, "content://com.uestcit.jimu.music.artwork/cover", pkg, title, artist, album, dur, playing, pos, speed);
-                    } else if (sigChanged) {
-                        art = null;
-                        lastLoadedArt = null;
-                        artChanged = true;
-                    }
-                } else if (sigChanged) {
+            }
+            switch (action) {
+                case APPLY_BITMAP:
+                    art = downscaleIfNeeded(rawBmp, 256);
+                    lastLoadedArt = art;
+                    artChanged = true;
+                    break;
+                case LOAD_URI_KEEP_LAST:
+                    lastArtSignature = artSig;
+                    loadArtFromUriAsync(artSig, artUriStr, pkg, title, artist, album, dur, playing, pos, speed);
+                    break;
+                case LOAD_URI_CLEAR_OLD:
+                    lastArtSignature = artSig;
+                    art = null;
                     lastLoadedArt = null;
                     artChanged = true;
-                }
+                    loadArtFromUriAsync(artSig, artUriStr, pkg, title, artist, album, dur, playing, pos, speed);
+                    break;
+                case LOAD_JIMU_FALLBACK_KEEP_LAST:
+                    lastArtSignature = artSig;
+                    loadArtFromUriAsync(artSig, "content://com.uestcit.jimu.music.artwork/cover", pkg, title, artist, album, dur, playing, pos, speed);
+                    break;
+                case LOAD_JIMU_FALLBACK_CLEAR_OLD:
+                    lastArtSignature = artSig;
+                    art = null;
+                    lastLoadedArt = null;
+                    artChanged = true;
+                    loadArtFromUriAsync(artSig, "content://com.uestcit.jimu.music.artwork/cover", pkg, title, artist, album, dur, playing, pos, speed);
+                    break;
+                case CLEAR_OLD:
+                    lastArtSignature = artSig;
+                    art = null;
+                    lastLoadedArt = null;
+                    artChanged = true;
+                    break;
+                case NONE:
+                default:
+                    break;
             }
 
             DimDataHub.get().updateMediaSession(

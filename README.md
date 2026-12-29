@@ -2,11 +2,12 @@
 
 [![License: GPL-3.0 with Linking Exception](https://img.shields.io/badge/License-GPL--3.0%20with%20Linking%20Exception-blue.svg)](./LICENSE)
 [![Online Designer](https://img.shields.io/badge/Designer-Online%20Workbench-brightgreen.svg)](https://a437936609.github.io/jimu-dimcast/)
+[![Web BLE Console](https://img.shields.io/badge/JimuOBD-Web%20BLE%20Console-0ea5e9.svg)](https://a437936609.github.io/jimu-dimcast/obd-console.html)
 [![Platform](https://img.shields.io/badge/Platform-Lynkco%20820A%20(dcy11__a1)-orange.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Display](https://img.shields.io/badge/Display-1920%C3%97720%20(8:3%20HDMI)-green.svg)](https://github.com/a437936609/jimu-dimcast)
 [![Schema](https://img.shields.io/badge/Schema-dim--theme%2Fv1-purple.svg)](./docs/DIM_THEME_V1_SPEC.md)
 
-领克 820A 车机平台（`dcy11_a1`，Android 9 / SDK 28）**12.3 英寸液晶仪表（1920×720 超宽屏，HDMI Display 1）开放式投屏渲染引擎**，以及纯前端自闭环运行的**积木仪表可视化设计器**。
+领克 820A 车机平台（`dcy11_a1`，Android 9 / SDK 28）**12.3 英寸液晶仪表（1920×720 超宽屏，HDMI Display 1）开放式投屏渲染引擎**、纯前端**积木仪表可视化设计器**，以及配套开源的 **ESP32-S3 蓝牙 OBD 硬件固件与车机配对控制软件 (`JimuOBD`)**。
 
 ---
 
@@ -15,11 +16,12 @@
 - [一、项目架构与工作原理](#一项目架构与工作原理)
 - [二、模块构成与代码目录](#二模块构成与代码目录)
 - [三、积木仪表设计器 (designer/)](#三积木仪表设计器-designer)
-- [四、dim-theme/v1 开放主题规范与示例](#四dim-themev1-开放主题规范与示例)
-- [五、安全门禁机制 (Safety Gate)](#五安全门禁机制-safety-gate)
-- [六、编译构建与运行验证](#六编译构建与运行验证)
-- [七、车机部署与调试](#七车机部署与调试)
-- [八、开源许可协议与链接例外条款](#八开源许可协议与链接例外条款)
+- [四、开源蓝牙 OBD 硬件与车机配对控制 (hardware/jimu-obd/)](#四开源蓝牙-obd-硬件与车机配对控制-hardwarejimu-obd)
+- [五、dim-theme/v1 开放主题规范与示例](#五dim-themev1-开放主题规范与示例)
+- [六、安全门禁机制 (Safety Gate)](#六安全门禁机制-safety-gate)
+- [七、编译构建与运行验证](#七编译构建与运行验证)
+- [八、车机部署与调试](#八车机部署与调试)
+- [九、开源许可协议与链接例外条款](#九开源许可协议与链接例外条款)
 
 ---
 
@@ -54,18 +56,27 @@
 
 ```
 jimu-dimcast/
-├── app/                  # 仪表投屏 Android 引擎 (com.uestcit.jimu.dimcast)
+├── app/                  # 仪表投屏与内置 JimuOBD 蓝牙控制引擎 (com.uestcit.jimu.dimcast)
 │   └── src/
-│       ├── main/java/    # 渲染管道、Presentation 视口控制、状态机、包解析器
-│       └── test/java/    # 完整单元测试套件 (ThemeReader/SafetyGate/TightBounds 等)
+│       ├── main/java/    # 渲染管道、Presentation、信号仲裁器、BLE OBD 配对与 OTA v2 引擎
+│       └── test/java/    # 完整单元测试套件 (ThemeReader/SafetyGate/SignalArbiter/JimuObdProtocol 等)
 ├── designer/             # 纯前端积木仪表设计器 (零外链，支持离线与 GitHub Pages)
 │   ├── css/              # 设计器主题与编辑器自包含样式
 │   ├── data/             # 实车 1920x720 物理几何定义 (dim-geometry.json)
 │   ├── js/               # 编辑器核心、预设库、预览渲染器、草稿存储与打包器
 │   └── vendor/           # 本地字体库与 JSZip 离线依赖
+├── hardware/
+│   └── jimu-obd/         # 开源 ESP32-S3 + SN65HVD230 蓝牙/Wi-Fi 双通道 OBD 硬件与固件
+│       ├── firmware/     # Arduino-ESP32 固件 (16MB 三槽防变砖 + NimBLE + PSRAM 黑匣子)
+│       ├── webui/        # 嵌入式 Wi-Fi 抓包/差分/OTA 管理后台 (192.168.4.1)
+│       ├── tools/        # 零安装 Web Bluetooth 控制台 (web-ble-console.html)
+│       ├── clients/      # 独立 Kotlin Android BLE OTA v2 参考客户端
+│       ├── scripts/      # 固件一键编译、首次 USB 打底与局域网推包脚本
+│       └── docs/         # 硬件 BOM 组装安全指南、固件架构与 BLE OTA v2 协议规范
 ├── docs/                 # 核心规范文档
 │   ├── DIM_THEME_V1_SPEC.md       # dim-theme/v1 格式与图层完整规范
 │   ├── DESIGNER_GUIDE.md          # 网页设计器操作指引
+│   ├── VEHICLE_SIGNALS_REFERENCE.md # 领克 820A 车况信号字典
 │   └── AUTOTASK_INTEGRATION.md    # 自动任务联动与广播交互文档
 ├── tools/                # 跨平台离线校验与构建工具 (Python 3)
 │   ├── verify-dim-theme.py        # 主题包规范、安全门禁与显存离线校验
@@ -98,7 +109,23 @@ python -m http.server 8080
 
 ---
 
-## 四、dim-theme/v1 开放主题规范与示例
+## 四、开源蓝牙 OBD 硬件与车机配对控制 (hardware/jimu-obd/)
+
+为补齐 820A 原厂 AdaptAPI / VHAL 缺失或假桩的底层车况信号（如真实转速 `RPM`、冷却水温、机油温度、节气门开度、12V 电压等），本仓库同时开源了基于 **`ESP32-S3-DevKitC-1 N16R8` + `SN65HVD230DR`** 的低成本蓝牙/Wi-Fi 双通道 OBD 硬件方案，并在 `com.uestcit.jimu.dimcast` 设置页内置了原生配对控制软件（「OBD 蓝牙硬件」Tab）：
+
+- **纯本地零联网控制**：车机端 APK 保持**零 `INTERNET` 权限**，纯 Java 8 原生直连 `JimuOBD-*` BLE 5.0 节点，支持扫描配对、按 MAC 推导默认 PIN 认证、开机自动重连与断连 fail-closed 清理；
+- **仪表遥测融合**：支持双格式遥测解码（JimuOBD JSON + `BleTelemetryFrameCodec` `"JM"` 二进制帧），自动汇入 `SignalArbiter` 信号仲裁器驱动副屏主题渲染；
+- **全功能无线控制与纯蓝牙 BLE OTA v2**：车机屏一键唤起/关闭 ESP32 Wi-Fi 后台（`AP`/`STA`/`APSTA`/`OFF`）、实车 CAN 抓包录盘/黑匣子存 60 秒/一键打标、BLE CAN 帧实时侦测、本地 `.jota` 压缩包纯蓝牙无线升级（4KB CRC-32 单块重传 + 120s 断点续传）及 4 级救砖维护；
+- **跨端在线 Web BLE 控制台**：无需安装软件，安卓平板/电脑 Chrome 或 iOS Bluefy 可直接打开 [**在线 Web BLE 控制台**](https://a437936609.github.io/jimu-dimcast/obd-console.html) 管理硬件。
+
+> **安全边界**：硬件固件冷启动默认锁定 `TWAI_MODE_LISTEN_ONLY`（只听不发），本开源仓库**不包含**任何车型私有解锁/控车 CAN 帧库。详细制作与协议见：
+> - [硬件选型与安全组装指南](./hardware/jimu-obd/docs/HARDWARE_ASSEMBLY.md)
+> - [JimuOBD 固件架构与防变砖手册](./hardware/jimu-obd/docs/FIRMWARE_DESIGN.md)
+> - [BLE OTA v2 协议规范](./hardware/jimu-obd/docs/BLE_OTA_PROTOCOL.md)
+
+---
+
+## 五、dim-theme/v1 开放主题规范与示例
 
 ### 1. 规范特征
 - **固定逻辑画布**：1920 × 720 像素；
@@ -115,7 +142,7 @@ python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 
 ---
 
-## 五、安全门禁机制 (Safety Gate)
+## 六、安全门禁机制 (Safety Gate)
 
 为了保障车载环境下的行驶绝对安全与仪表系统稳定性，引擎及离线工具实现了三级安全控制：
 
@@ -129,7 +156,7 @@ python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 
 ---
 
-## 六、编译构建与运行验证
+## 七、编译构建与运行验证
 
 ### 编译要求
 - **JDK**：11 或 17
@@ -148,7 +175,7 @@ python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 
 ---
 
-## 七、车机部署与调试
+## 八、车机部署与调试
 
 1. **系统签名要求**：
    领克 820A 投屏服务需要系统平台权限，请使用 AOSP Test Platform 签名证书（`platform.pk8` / `platform.x509.pem`）对生成的 APK 进行签名。
@@ -170,9 +197,9 @@ python tools/verify-dim-theme.py path/to/your_theme.dimtheme
 
 ---
 
-## 八、开源许可协议与链接例外条款
+## 九、开源许可协议与链接例外条款
 
-本项目基于 **GNU General Public License v3.0 (GPL-3.0) with Linking Exception** 协议开源：
+本项目（含 Android 投屏引擎与配对控制软件、纯前端设计器及 `hardware/jimu-obd/` 开源硬件固件与控制台）基于 **GNU General Public License v3.0 (GPL-3.0) with Linking Exception** 协议开源：
 
 1. **核心开源约束**：
    本项目应用层业务逻辑源码遵循 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE)。任何包含、修改或派生本软件的代码在分发二进制时，**必须依法向接收者提供完整对应的源代码**，严禁改装店或商贩闭源重封装转售牟利。

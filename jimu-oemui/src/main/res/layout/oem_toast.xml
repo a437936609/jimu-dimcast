@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 领克原厂反色大字 Toast（对齐 tip2_toast.xml） -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/oem_toast_text"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/oem_bg_toast"
+    android:ellipsize="end"
+    android:gravity="center"
+    android:lineSpacingMultiplier="1.2"
+    android:maxLines="2"
+    android:minWidth="@dimen/oem_toast_min_width"
+    android:minHeight="@dimen/oem_toast_min_height"
+    android:paddingStart="@dimen/oem_toast_pad_h"
+    android:paddingTop="@dimen/oem_toast_pad_v"
+    android:paddingEnd="@dimen/oem_toast_pad_h"
+    android:paddingBottom="@dimen/oem_toast_pad_v"
+    android:textAllCaps="false"
+    android:textColor="@color/oem_toast_text"
+    android:textSize="@dimen/oem_toast_text_size" />

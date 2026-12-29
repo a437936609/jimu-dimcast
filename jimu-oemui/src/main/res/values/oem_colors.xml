@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 领克 820A (753) 原厂夜间默认色板（对齐 ecarx.tip / com.ecarx.settings / ecarx.upgrade） -->
+    <color name="oem_canvas">#FF000000</color>
+    <color name="oem_nav_bg">#FF141414</color>
+    <color name="oem_nav_item_selected">#26FFFFFF</color>
+    <color name="oem_nav_item_pressed">#1AFFFFFF</color>
+    <color name="oem_surface">#FF161616</color>
+    <color name="oem_surface_sub">#FF222222</color>
+    <color name="oem_surface_pressed">#FF303030</color>
+
+    <color name="oem_dialog_bg">#FF272727</color>
+    <color name="oem_dialog_divider">#14FFFFFF</color>
+    <color name="oem_input_bg">#1AFFFFFF</color>
+    <color name="oem_input_stroke">#3DFFFFFF</color>
+
+    <color name="oem_text_primary">#FFFFFFFF</color>
+    <color name="oem_text_secondary">#B3FFFFFF</color>
+    <color name="oem_text_muted">#80FFFFFF</color>
+    <color name="oem_text_hint">#4DFFFFFF</color>
+
+    <color name="oem_divider">#1AFFFFFF</color>
+    <color name="oem_border">#26FFFFFF</color>
+
+    <!-- 弹窗与页面按钮（夜间：半透白底 + 描边区分主次） -->
+    <color name="oem_btn_primary_bg">#1AFFFFFF</color>
+    <color name="oem_btn_primary_bg_pressed">#0DFFFFFF</color>
+    <color name="oem_btn_primary_stroke">#4DFFFFFF</color>
+    <color name="oem_btn_primary_stroke_pressed">#26FFFFFF</color>
+    <color name="oem_btn_primary_text">#FFFFFFFF</color>
+    <color name="oem_btn_primary_text_pressed">#80FFFFFF</color>
+
+    <color name="oem_btn_secondary_bg">#1AFFFFFF</color>
+    <color name="oem_btn_secondary_bg_pressed">#0DFFFFFF</color>
+    <color name="oem_btn_secondary_stroke">#00000000</color>
+    <color name="oem_btn_secondary_text">#FFFFFFFF</color>
+    <color name="oem_btn_secondary_text_pressed">#80FFFFFF</color>
+
+    <!-- 领克青绿功能强调色 & 车规高对比语义色 -->
+    <color name="oem_accent">#FF00BB9E</color>
+    <color name="oem_accent_pressed">#FF009980</color>
+    <color name="oem_accent_soft">#2600BB9E</color>
+    <color name="oem_accent_stroke">#9900BB9E</color>
+    <color name="oem_on_accent">#FF000000</color>
+
+    <color name="oem_ok">#FF22C55E</color>
+    <color name="oem_ok_soft">#2422C55E</color>
+    <color name="oem_warn">#FFF59E0B</color>
+    <color name="oem_warn_soft">#29F59E0B</color>
+    <color name="oem_warn_text">#FFFDE68A</color>
+    <color name="oem_danger">#FFDC2626</color>
+    <color name="oem_danger_pressed">#FFB91C1C</color>
+    <color name="oem_danger_soft">#2EEF4444</color>
+    <color name="oem_danger_stroke">#CCEF4444</color>
+    <color name="oem_danger_text">#FFFECACA</color>
+
+    <!-- 原车控件（开关/滑块/日志） -->
+    <color name="oem_switch_track_off">#FF404040</color>
+    <color name="oem_switch_track_off_disabled">#80404040</color>
+    <color name="oem_switch_thumb">#FFFFFFFF</color>
+    <color name="oem_seekbar_track">#4DFFFFFF</color>
+    <color name="oem_log_bg">#FF0B0B0B</color>
+
+    <!-- 原车反色 Toast（夜间：纯白底 + 深黑字） -->
+    <color name="oem_toast_bg">#FFFFFFFF</color>
+    <color name="oem_toast_text">#FF0C0C0D</color>
+</resources>

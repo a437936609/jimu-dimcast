@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JimuOBD Web BLE 控制台 & 纯蓝牙 OTA</title>
+<style>
+:root{--bg:#0b1018;--card:#131b29;--bd:#24324a;--txt:#e6eefb;--mut:#8fa3bf;--pri:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;--pur:#a855f7}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding:14px;font-size:14px}
+.wrap{max-width:860px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+h1{font-size:19px;margin:0 0 6px}
+h3{font-size:14px;margin:0 0 10px;color:#cbd5e1;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{border:1px solid var(--bd);background:#1b2639;color:var(--txt);padding:8px 13px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button.ok{background:#059669;border-color:#059669;color:#fff}
+button.warn{background:#d97706;border-color:#d97706;color:#fff}
+button.err{background:#dc2626;border-color:#dc2626;color:#fff}
+input{background:#0c121d;border:1px solid var(--bd);color:var(--txt);border-radius:8px;padding:8px 10px;font-size:13px}
+.pill{padding:3px 9px;border-radius:999px;font-size:12px;background:#1e293b;color:var(--mut)}
+.pill.ok{background:rgba(16,185,129,.2);color:#34d399}
+.prog{height:12px;background:#0c1320;border-radius:99px;overflow:hidden;border:1px solid var(--bd);margin:8px 0}
+.prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--pri),var(--pur));transition:width .15s}
+pre{margin:0;background:#0a0f18;border:1px solid #1d293e;border-radius:8px;padding:10px;font-size:11px;line-height:1.45;max-height:240px;overflow:auto;font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.mut{color:var(--mut);font-size:12px}
+details summary{cursor:pointer;font-weight:600;color:#93c5fd}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <h1>JimuOBD 蓝牙控制台 & BLE OTA</h1>
+        <div class="mut">适用：安卓平板 Chrome / 电脑 Chrome·Edge / iPhone Bluefy（需 HTTPS 或本地 localhost 打开）</div>
+      </div>
+      <span class="pill" id="connState">未连接</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="pin" type="password" placeholder="管理密码 (默认 obd+MAC尾号)" style="width:190px">
+      <button class="pri" id="btnConn" onclick="connectBle()">扫描并连接 JimuOBD</button>
+      <button id="btnAuth" onclick="sendPin()" disabled>验证 PIN</button>
+      <button id="btnStat" onclick="readStatus()" disabled>刷新状态</button>
+      <button class="err" id="btnDisc" onclick="disconnectBle()" disabled>断开</button>
+    </div>
+    <div class="mut" id="sysLine" style="margin-top:8px">--</div>
+  </div>
+
+  <div class="card">
+    <h3>1. 蓝牙按需开启 Wi-Fi 管理后台 <span class="mut" id="wifiInfo">Wi-Fi 状态未知</span></h3>
+    <div class="row">
+      <button class="pri" onclick="wifiCmd('AP')" data-need>开启 AP 热点 (192.168.4.1)</button>
+      <button class="ok" onclick="wifiCmd('STA')" data-need>连接预设 STA 热点</button>
+      <button onclick="wifiCmd('APSTA')" data-need>AP+STA 双模</button>
+      <button class="err" onclick="wifiCmd('OFF')" data-need>关闭 Wi-Fi 省电</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="bleOtaUrl" value="https://jimu.uestcit.com/api/ota/obd/latest.json" placeholder="阿里云 OSS 清单或预签名直链" style="flex:1;min-width:220px">
+      <button class="warn" onclick="triggerUrlOta()" data-need>蓝牙触发远程 OTA</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>2. 蓝牙侦测、抓包与受控写数据（默认全关）</h3>
+    <div class="row" style="margin-bottom:8px">
+      <button onclick="featCmd('SNIFF:1')" data-need>开 BLE CAN 侦测</button>
+      <button onclick="featCmd('SNIFF:0')" data-need>关 BLE CAN 侦测</button>
+      <button onclick="featCmd('RSSI_DET:1')" data-need>开 RSSI 侦测</button>
+      <button onclick="featCmd('RSSI_DET:0')" data-need>关 RSSI 侦测</button>
+      <button onclick="featCmd('TELE:1')" data-need>开 dimcast 遥测</button>
+      <button onclick="featCmd('TELE:0')" data-need>关遥测</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button class="ok" onclick="featCmd('CAP:START:ble')" data-need>开始录制</button>
+      <button class="err" onclick="featCmd('CAP:STOP')" data-need>停止录制</button>
+      <button class="pri" onclick="featCmd('CAP:SAVE60')" data-need>黑匣子存60秒</button>
+      <button onclick="featCmd('MARK:BLE_MARK')" data-need>打事件标签</button>
+      <button class="warn" onclick="unlockWrite()" data-need>解锁写锁</button>
+      <button onclick="featCmd('WRITE_GATE:0')" data-need>锁定只听</button>
+    </div>
+    <div class="row">
+      <input id="txText" value="7DF#02010C0000000000" style="flex:1;min-width:180px" placeholder="ID#DATA 如 7DF#02010C0000000000">
+      <button class="warn" onclick="sendCanTx()" data-need>BLE 发单帧 CAN</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>3. 纯蓝牙 BLE OTA v2 固件升级（推荐选 .jota 压缩包 · 4KB CRC32 重传 + 断点续传）</h3>
+    <div class="row">
+      <input type="file" id="bleBin">
+      <button class="pri" id="btnBleOta" onclick="startBleOta()" data-need>开始 BLE OTA v2</button>
+      <button class="err" id="btnBleAbort" onclick="abortBleOta()" disabled>中止</button>
+    </div>
+    <div class="prog"><div id="bleBar"></div></div>
+    <div class="mut" id="bleOtaMsg">支持 .jota（约 926KB，自动提速 35%）或原始 .bin；升级前设备自动关闭 Wi-Fi 并切高速连接间隔，丢包单块重传、断连 120s 内自动续传</div>
+    <div class="row" style="margin-top:8px">
+      <button class="warn" onclick="confirmFeat('ROLLBACK','确认回滚到上一版 OTA 固件？')" data-need>回滚上一版 OTA</button>
+      <button class="warn" onclick="confirmFeat('FACTORY_FW','确认切回只读 factory 初始出厂固件？')" data-need>还原初始固件</button>
+      <button class="err" onclick="confirmFeat('FACTORY_ALL','确认还原出厂固件并恢复按 MAC 默认密码与配置？')" data-need>出厂固件+默认配置</button>
+      <button onclick="confirmFeat('FACTORY_CFG','确认仅恢复按 MAC 默认配置？')" data-need>仅恢复默认配置</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>实时报文与事件日志 <button onclick="qs('#log').textContent=''">清空</button></h3>
+    <pre id="log"></pre>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>iPhone nRF Connect 零安装手输命令速查（不用装 Bluefy 也能 3 秒开 Wi-Fi）</summary>
+      <div class="mut" style="margin-top:8px;line-height:1.7">
+        1. 打开 App Store 免费 <b>nRF Connect</b>，连接 <code>JimuOBD-XXXX</code>。<br>
+        2. 展开服务 <code>a1b20001-...</code>：<br>
+        &nbsp;&nbsp;• 向 <code>a1b21001</code> (Auth) 写入 UTF-8：<code>PIN:obd&lt;MAC尾号4位小写&gt;</code>（如 <code>PIN:obdb8b5</code>；热点密码独立为 <code>jimu&lt;MAC尾号&gt;</code>）<br>
+        &nbsp;&nbsp;• 向 <code>a1b21002</code> (WiFiCtrl) 写入 UTF-8：<code>AP</code>（开热点 192.168.4.1）或 <code>STA</code>（连预设手机热点）或 <code>OFF</code><br>
+        &nbsp;&nbsp;• 向 <code>a1b21004</code> (FeatCtrl) 写入：<code>SNIFF:1</code> / <code>CAP:SAVE60</code> / <code>MARK:锁车</code> / <code>ROLLBACK</code> / <code>FACTORY_FW</code> / <code>FACTORY_ALL</code> / <code>FACTORY_CFG</code><br>
+        3. 连上 Wi-Fi 后 Safari 打开 <code>http://192.168.4.1</code> 即可进入完整图形后台！
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+const SVC_CTRL='a1b20001-4a49-4d55-4f42-443030310000';
+const CHR_AUTH='a1b21001-4a49-4d55-4f42-443030310000';
+const CHR_WIFI='a1b21002-4a49-4d55-4f42-443030310000';
+const CHR_STAT='a1b21003-4a49-4d55-4f42-443030310000';
+const CHR_FEAT='a1b21004-4a49-4d55-4f42-443030310000';
+const SVC_CAN ='a1b20002-4a49-4d55-4f42-443030310000';
+const CHR_CRX ='a1b22001-4a49-4d55-4f42-443030310000';
+const CHR_CTX ='a1b22002-4a49-4d55-4f42-443030310000';
+const CHR_TEL ='a1b22003-4a49-4d55-4f42-443030310000';
+const SVC_OTA ='a1b20003-4a49-4d55-4f42-443030310000';
+const CHR_OCTL='a1b23001-4a49-4d55-4f42-443030310000';
+const CHR_ODAT='a1b23002-4a49-4d55-4f42-443030310000';
+
+const qs=s=>document.querySelector(s), enc=new TextEncoder(), dec=new TextDecoder();
+let dev=null, srv=null, ch={}, otaWaiter=null, otaAbortFlag=false;
+
+function log(m){const el=qs('#log');el.textContent=`[${new Date().toLocaleTimeString()}] ${m}\n`+el.textContent.slice(0,12000);}
+function setConnectedUI(on){
+  qs('#connState').textContent=on?('已连 '+dev.name):'未连接';
+  qs('#connState').className='pill'+(on?' ok':'');
+  qs('#btnAuth').disabled=!on; qs('#btnStat').disabled=!on; qs('#btnDisc').disabled=!on;
+  document.querySelectorAll('[data-need]').forEach(b=>b.disabled=!on);
+}
+setConnectedUI(false);
+
+function sha256Bytes(u8){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const len=u8.length, bitLen=len*8, padLen=((len+9+63)&~63);
+  const buf=new Uint8Array(padLen); buf.set(u8); buf[len]=0x80;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(padLen-8,Math.floor(bitLen/4294967296),false); dv.setUint32(padLen-4,bitLen>>>0,false);
+  const W=new Uint32Array(64), r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let i=0;i<padLen;i+=64){
+    for(let t=0;t<16;t++)W[t]=dv.getUint32(i+t*4,false);
+    for(let t=16;t<64;t++){const s0=r(W[t-15],7)^r(W[t-15],18)^(W[t-15]>>>3),s1=r(W[t-2],17)^r(W[t-2],19)^(W[t-2]>>>10);W[t]=(W[t-16]+s0+W[t-7]+s1)>>>0;}
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){
+      const S1=r(e,6)^r(e,11)^r(e,25), ch=(e&f)^(~e&g), t1=(h+S1+ch+K[t]+W[t])>>>0;
+      const S0=r(a,2)^r(a,13)^r(a,22), maj=(a&b)^(a&c)^(b&c), t2=(S0+maj)>>>0;
+      h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+    }
+    H=[(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0];
+  }
+  return H.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+
+async function sub(c,fn){await c.startNotifications();c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));}
+
+async function connectBle(){
+  if(!navigator.bluetooth){alert('当前浏览器不支持 Web Bluetooth（请用安卓/电脑 Chrome 或 iOS Bluefy）');return;}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC_CTRL]}],optionalServices:[SVC_CAN,SVC_OTA]});
+    dev.addEventListener('gattserverdisconnected',()=>{
+      log('蓝牙已断开');
+      setConnectedUI(false);
+      if(otaWaiter){const w=otaWaiter;otaWaiter=null;w('ERR:DISCONNECTED');}
+    });
+    srv=await dev.gatt.connect();
+    const s1=await srv.getPrimaryService(SVC_CTRL);
+    ch.auth=await s1.getCharacteristic(CHR_AUTH);
+    ch.wifi=await s1.getCharacteristic(CHR_WIFI);
+    ch.stat=await s1.getCharacteristic(CHR_STAT);
+    ch.feat=await s1.getCharacteristic(CHR_FEAT);
+    const s2=await srv.getPrimaryService(SVC_CAN);
+    ch.crx=await s2.getCharacteristic(CHR_CRX);
+    ch.ctx=await s2.getCharacteristic(CHR_CTX);
+    ch.tel=await s2.getCharacteristic(CHR_TEL);
+    const s3=await srv.getPrimaryService(SVC_OTA);
+    ch.octl=await s3.getCharacteristic(CHR_OCTL);
+    ch.odat=await s3.getCharacteristic(CHR_ODAT);
+
+    await sub(ch.auth,v=>log('AUTH: '+dec.decode(v)));
+    await sub(ch.wifi,v=>{const t=dec.decode(v);qs('#wifiInfo').textContent=t;log('WIFI: '+t);});
+    await sub(ch.feat,v=>log('FEAT: '+dec.decode(v)));
+    await sub(ch.ctx, v=>log('CAN_TX: '+dec.decode(v)));
+    await sub(ch.tel, v=>log('TELE: '+dec.decode(v)));
+    await sub(ch.octl,v=>{const t=dec.decode(v);log('OTA: '+t);if(otaWaiter){const w=otaWaiter;otaWaiter=null;w(t);}});
+    await sub(ch.crx, v=>{
+      const u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+      if(u.length<2||u[0]!==0xCA)return;
+      const cnt=u[1], dv=new DataView(u.buffer,u.byteOffset,u.byteLength);
+      for(let i=0;i<cnt;i++){
+        const o=2+i*17; if(o+17>u.length)break;
+        const ts=dv.getUint32(o,true), id=dv.getUint32(o+4,true), df=u[o+8], dlc=df&0xF;
+        const hx=[...u.slice(o+9,o+9+dlc)].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+        log(`CAN ${df&0x40?'TX':'RX'} [${ts}ms] 0x${id.toString(16).toUpperCase()} (${dlc}) ${hx}`);
+      }
+    });
+
+    setConnectedUI(true);
+    log('连接成功: '+dev.name);
+    await sendPin();
+    await readStatus();
+  }catch(e){log('连接失败: '+e.message);}
+}
+
+function disconnectBle(){if(dev&&dev.gatt.connected)dev.gatt.disconnect();}
+async function sendPin(){await ch.auth.writeValue(enc.encode('PIN:'+qs('#pin').value.trim()));}
+async function readStatus(){
+  const v=await ch.stat.readValue();
+  const w=await ch.wifi.readValue();
+  qs('#sysLine').textContent=dec.decode(v);
+  qs('#wifiInfo').textContent=dec.decode(w);
+}
+async function wifiCmd(c){await ch.wifi.writeValue(enc.encode(c));log('发送 Wi-Fi 指令: '+c);}
+async function triggerUrlOta(){
+  const u=qs('#bleOtaUrl').value.trim(); if(!u)return;
+  await ch.wifi.writeValue(enc.encode('OTA_URL:'+u)); log('已触发蓝牙远程 URL OTA');
+}
+async function featCmd(c){await ch.feat.writeValue(enc.encode(c));log('发送控制指令: '+c);}
+async function confirmFeat(c,msg){if(confirm(msg))await featCmd(c);}
+async function unlockWrite(){
+  if(!confirm('确认开启写总开关并解锁会话写锁（切 NORMAL）？'))return;
+  await featCmd('WRITE_CFG:1'); await new Promise(r=>setTimeout(r,200)); await featCmd('WRITE_GATE:1');
+}
+async function sendCanTx(){await ch.ctx.writeValue(enc.encode(qs('#txText').value.trim()));}
+
+function waitOtaReply(timeoutMs=15000){
+  return new Promise((res,rej)=>{
+    const tm=setTimeout(()=>{otaWaiter=null;rej(new Error('等待设备回复超时'));},timeoutMs);
+    otaWaiter=(msg)=>{clearTimeout(tm);res(msg);};
+  });
+}
+
+async function abortBleOta(){otaAbortFlag=true;try{await ch.octl.writeValue(enc.encode('ABORT'));}catch(e){}}
+
+const CRC32_TAB=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[i]=c>>>0;}return t;})();
+function crc32Bytes(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC32_TAB[(c^u8[i])&0xFF]^(c>>>8);return((c^0xFFFFFFFF)>>>0).toString(16).padStart(8,'0');}
+
+function parseOtaPackage(bytes){
+  // Detect self-describing JOT1 compressed package
+  if(bytes.length>48 && bytes[0]===0x4A && bytes[1]===0x4F && bytes[2]===0x54 && bytes[3]===0x31){
+    const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const flags=dv.getUint32(4,true), rawSize=dv.getUint32(8,true), paySize=dv.getUint32(12,true);
+    if(48+paySize!==bytes.length || rawSize<=0 || paySize<=0)throw new Error('.jota 文件损坏（长度不匹配）');
+    const rawSha=[...bytes.slice(16,48)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    return {mode:(flags&1)?'ZLIB':'RAW', payload:bytes.slice(48), rawSize, rawSha};
+  }
+  if(bytes.length<32 || bytes[0]!==0xE9)throw new Error('无效固件（需 .jota 或首字节 0xE9 的 .bin）');
+  return {mode:'RAW', payload:bytes, rawSize:bytes.length, rawSha:sha256Bytes(bytes)};
+}
+
+async function startBleOta(){
+  const f=qs('#bleBin').files[0]; if(!f){alert('请选择 .jota 或 .bin 固件文件');return;}
+  otaAbortFlag=false; qs('#btnBleAbort').disabled=false;
+  const rawFile=new Uint8Array(await f.arrayBuffer());
+  let pkg;
+  try{ pkg=parseOtaPackage(rawFile); }catch(e){ alert(e.message); qs('#btnBleAbort').disabled=true; return; }
+  if(!confirm(`确认通过纯蓝牙 OTA v2 (${pkg.mode}) 刷入 ${f.name}？\n传输体积: ${(pkg.payload.length/1024).toFixed(1)} KB (原始 ${(pkg.rawSize/1024).toFixed(1)} KB)`)){qs('#btnBleAbort').disabled=true;return;}
+
+  qs('#bleOtaMsg').textContent=`握手协商中 (${pkg.mode}, SHA=${pkg.rawSha.slice(0,12)}...)`;
+  try{
+    const pReady=waitOtaReply(15000);
+    await ch.octl.writeValue(enc.encode(`BEGIN2 ${pkg.payload.length} ${pkg.rawSize} ${pkg.rawSha} ${pkg.mode}`));
+    const ready=await pReady;
+    if(!ready.startsWith('READY'))throw new Error('设备拒绝: '+ready);
+    const parts=ready.split(' ');
+    const chunkMax=Math.max(16,Math.min(492,parseInt(parts[1]||'240',10)));
+    const blockSz=parseInt(parts[2]||'4096',10);
+    let offset=parseInt(parts[3]||'0',10);
+    let blkIdx=parseInt(parts[4]||'0',10);
+    if(offset>0)log(`触发断点续传：从 block #${blkIdx} (offset ${offset}) 继续`);
+
+    const t0=Date.now(), startOff=offset;
+    let totalRetries=0;
+    while(offset<pkg.payload.length){
+      if(otaAbortFlag)throw new Error('用户中止');
+      const blkEnd=Math.min(offset+blockSz,pkg.payload.length);
+      const blk=pkg.payload.slice(offset,blkEnd);
+      const blkCrc=crc32Bytes(blk);
+
+      let acked=false;
+      for(let attempt=0;attempt<6;attempt++){
+        if(otaAbortFlag)throw new Error('用户中止');
+        // Send framed packets: [blockIdx:u16LE][offInBlock:u16LE][payload]
+        for(let bo=0;bo<blk.length;bo+=chunkMax){
+          const slice=blk.subarray(bo,Math.min(bo+chunkMax,blk.length));
+          const pkt=new Uint8Array(4+slice.length);
+          pkt[0]=blkIdx&0xFF; pkt[1]=(blkIdx>>8)&0xFF;
+          pkt[2]=bo&0xFF;     pkt[3]=(bo>>8)&0xFF;
+          pkt.set(slice,4);
+          if(ch.odat.writeValueWithoutResponse) await ch.odat.writeValueWithoutResponse(pkt);
+          else await ch.odat.writeValue(pkt);
+        }
+        const pAck=waitOtaReply(10000);
+        await ch.octl.writeValue(enc.encode(`COMMIT ${blkIdx} ${blk.length} ${blkCrc}`));
+        const rep=await pAck;
+        if(rep.startsWith('ACK ')){acked=true;break;}
+        if(rep.startsWith('NAK ')){
+          totalRetries++;
+          log(`Block #${blkIdx} 校验重传 (${rep}), 第 ${attempt+1} 次`);
+          await new Promise(r=>setTimeout(r,40));
+          continue;
+        }
+        throw new Error('设备返回异常: '+rep);
+      }
+      if(!acked)throw new Error(`Block #${blkIdx} 重传 6 次失败`);
+
+      offset=blkEnd; blkIdx++;
+      const pct=Math.round(offset*100/pkg.payload.length);
+      const elapsed=Math.max(0.1,(Date.now()-t0)/1000);
+      const kbps=((offset-startOff)/1024/elapsed).toFixed(1);
+      qs('#bleBar').style.width=pct+'%';
+      qs('#bleOtaMsg').textContent=`BLE OTA v2 (${pkg.mode}) ${pct}% · ${kbps} KB/s · 重传:${totalRetries} · 分片:${chunkMax}B`;
+    }
+
+    const pEnd=waitOtaReply(20000);
+    await ch.octl.writeValue(enc.encode('END'));
+    const fin=await pEnd;
+    if(!fin.startsWith('OK'))throw new Error('最终校验失败: '+fin);
+    qs('#bleBar').style.width='100%';
+    qs('#bleOtaMsg').textContent='✅ BLE OTA v2 校验成功，设备正在重启切换新槽！';
+  }catch(e){
+    qs('#bleOtaMsg').textContent='❌ BLE OTA 失败: '+e.message;
+    log('BLE OTA 错误: '+e.message);
+  }finally{
+    qs('#btnBleAbort').disabled=true;
+  }
+}
+</script>
+</body>
+</html>

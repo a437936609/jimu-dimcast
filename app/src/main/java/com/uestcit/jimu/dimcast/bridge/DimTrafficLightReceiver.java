@@ -24,7 +24,35 @@ public class DimTrafficLightReceiver extends BroadcastReceiver {
     private static final String TAG = "DimTrafficLightRx";
     public static final String ACTION_AMAP_BROADCAST_SEND = "AUTONAVI_STANDARD_BROADCAST_SEND";
     public static final int KEY_TYPE_TRAFFIC_LIGHT_COUNTDOWN = 60073;
+    public static final int KEY_TYPE_OVERSPEED_STATE = 60074;
     public static final int MAX_LIGHTS = 4;
+
+    public static final class OverspeedPayload {
+        public final int cameraOverSpeedType; // 0=none, 1=mild, 2=severe
+        public final int intervalOverSpeed;   // 0/1
+        public final int roadOverSpeed;       // 0/1
+        public final int fullScreenOverSpeed; // 0/1
+        public final int limitCameraSpeed;    // km/h
+        public final int intervalCameraSpeed; // km/h
+        public final int avgSpeed;            // km/h
+
+        public OverspeedPayload(
+                int cameraOverSpeedType,
+                int intervalOverSpeed,
+                int roadOverSpeed,
+                int fullScreenOverSpeed,
+                int limitCameraSpeed,
+                int intervalCameraSpeed,
+                int avgSpeed) {
+            this.cameraOverSpeedType = Math.max(0, Math.min(2, cameraOverSpeedType));
+            this.intervalOverSpeed = intervalOverSpeed != 0 ? 1 : 0;
+            this.roadOverSpeed = roadOverSpeed != 0 ? 1 : 0;
+            this.fullScreenOverSpeed = fullScreenOverSpeed != 0 ? 1 : 0;
+            this.limitCameraSpeed = Math.max(0, Math.min(255, limitCameraSpeed));
+            this.intervalCameraSpeed = Math.max(0, Math.min(255, intervalCameraSpeed));
+            this.avgSpeed = Math.max(0, Math.min(400, avgSpeed));
+        }
+    }
 
     public static final class LightItem {
         public final int status; // 0=red, 1=green, 2=greenAlt
@@ -65,6 +93,7 @@ public class DimTrafficLightReceiver extends BroadcastReceiver {
     }
 
     private String lastLogSig = "";
+    private String lastOverspeedLogSig = "";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -72,7 +101,15 @@ public class DimTrafficLightReceiver extends BroadcastReceiver {
             return;
         }
         Bundle extras = intent.getExtras();
-        if (extras == null || extras.getInt("KEY_TYPE", -1) != KEY_TYPE_TRAFFIC_LIGHT_COUNTDOWN) {
+        if (extras == null) {
+            return;
+        }
+        int keyType = extras.getInt("KEY_TYPE", -1);
+        if (keyType == KEY_TYPE_OVERSPEED_STATE) {
+            handleOverspeedBroadcast(extras);
+            return;
+        }
+        if (keyType != KEY_TYPE_TRAFFIC_LIGHT_COUNTDOWN) {
             return;
         }
         boolean clear = extras.getBoolean("clearLights", false)
@@ -118,6 +155,60 @@ public class DimTrafficLightReceiver extends BroadcastReceiver {
                     + " status=" + first.status + " dir=" + first.dir
                     + " sec=" + sec + " wait=" + first.waitRound);
         }
+    }
+
+    private void handleOverspeedBroadcast(Bundle extras) {
+        OverspeedPayload p = parseOverspeedExtras(extras);
+        DimDataHub.get().updateNativeOverspeed(
+                p.cameraOverSpeedType,
+                p.intervalOverSpeed,
+                p.roadOverSpeed,
+                p.fullScreenOverSpeed,
+                p.limitCameraSpeed,
+                p.intervalCameraSpeed,
+                p.avgSpeed);
+        String sig = p.cameraOverSpeedType + "|" + p.intervalOverSpeed + "|" + p.roadOverSpeed
+                + "|" + p.fullScreenOverSpeed + "|" + p.limitCameraSpeed
+                + "|" + p.intervalCameraSpeed + "|" + p.avgSpeed;
+        if (!sig.equals(lastOverspeedLogSig)) {
+            lastOverspeedLogSig = sig;
+            LogUtils.i(TAG, "overspeed 60074: cam=" + p.cameraOverSpeedType
+                    + " int=" + p.intervalOverSpeed + " road=" + p.roadOverSpeed
+                    + " full=" + p.fullScreenOverSpeed + " lim=" + p.limitCameraSpeed
+                    + " ilim=" + p.intervalCameraSpeed + " avg=" + p.avgSpeed);
+        }
+    }
+
+    public static OverspeedPayload parseOverspeedExtras(Bundle extras) {
+        if (extras == null) {
+            return new OverspeedPayload(0, 0, 0, 0, 0, 0, 0);
+        }
+        return parseOverspeedValues(
+                extras.getInt("cameraOverSpeedType", 0),
+                extras.getInt("intervalOverSpeed", 0),
+                extras.getInt("roadOverSpeed", 0),
+                extras.getInt("fullScreenOverSpeed", 0),
+                extras.getInt("limitCameraSpeed", 0),
+                extras.getInt("intervalCameraSpeed", 0),
+                extras.getInt("avgSpeed", 0));
+    }
+
+    public static OverspeedPayload parseOverspeedValues(
+            int cameraOverSpeedType,
+            int intervalOverSpeed,
+            int roadOverSpeed,
+            int fullScreenOverSpeed,
+            int limitCameraSpeed,
+            int intervalCameraSpeed,
+            int avgSpeed) {
+        return new OverspeedPayload(
+                cameraOverSpeedType,
+                intervalOverSpeed,
+                roadOverSpeed,
+                fullScreenOverSpeed,
+                limitCameraSpeed,
+                intervalCameraSpeed,
+                avgSpeed);
     }
 
     public static ParsedPayload parseLightsDataJson(String lightsData) {

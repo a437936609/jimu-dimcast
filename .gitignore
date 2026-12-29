@@ -57,3 +57,22 @@ Thumbs.db
 node_modules/
 __pycache__/
 *.pyc
+
+# JimuOBD ESP32-S3 hardware build artifacts, toolchain cache & capture logs
+hardware/jimu-obd/.tools/
+hardware/jimu-obd/dist/
+hardware/jimu-obd/build/
+hardware/jimu-obd/firmware/**/build/
+hardware/jimu-obd/captures/
+hardware/jimu-obd/**/*.bin
+hardware/jimu-obd/**/*.jota
+hardware/jimu-obd/**/*.elf
+hardware/jimu-obd/**/*.map
+hardware/jimu-obd/**/*.asc
+hardware/jimu-obd/**/*.crtd
+hardware/jimu-obd/**/*.csv
+!hardware/jimu-obd/firmware/jimu_obd/partitions.csv
+private_frames.json
+secrets.json
+LOCAL_DEBUG.md
+hardware/jimu-obd/LOCAL_DEBUG.md

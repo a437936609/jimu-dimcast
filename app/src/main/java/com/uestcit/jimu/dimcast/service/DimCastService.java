@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import com.ecarx.log.LogUtils;
 import com.uestcit.jimu.dimcast.R;
+import com.uestcit.jimu.dimcast.ble.JimuObdBleManager;
 import com.uestcit.jimu.dimcast.bridge.DimDataHub;
 import com.uestcit.jimu.dimcast.bridge.DimLyricReceiver;
 import com.uestcit.jimu.dimcast.bridge.DimMediaListenerService;
@@ -58,6 +59,13 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     public static final String ACTION_SYNC_XTZ_DIM = "com.uestcit.jimu.dimcast.ACTION_SYNC_XTZ_DIM";
     public static final String ACTION_QUERY_STATE = "com.uestcit.jimu.dimcast.ACTION_QUERY_STATE";
     public static final String ACTION_STATE_CHANGED = "com.uestcit.jimu.dimcast.ACTION_STATE_CHANGED";
+    public static final String ACTION_OBD_CMD = "com.uestcit.jimu.dimcast.ACTION_OBD_CMD";
+    public static final String ACTION_OBD_BLE_OTA = "com.uestcit.jimu.dimcast.ACTION_OBD_BLE_OTA";
+    public static final String ACTION_SET_OVERSPEED_MODE = "com.uestcit.jimu.dimcast.ACTION_SET_OVERSPEED_MODE";
+    public static final String ACTION_TEST_OVERSPEED = "com.uestcit.jimu.dimcast.ACTION_TEST_OVERSPEED";
+    public static final String EXTRA_OBD_CMD = "cmd";
+    public static final String EXTRA_OBD_LABEL = "label";
+    private static final int MAX_OBD_OTA_BYTES = 4 * 1024 * 1024;
     private static final String THEME_MANAGER_PKG = "com.ecarx.thememanager";
 
     private static volatile DimCastService sInstance;
@@ -124,7 +132,10 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         DimDataHub.get().reloadPrefs(this);
         loadPrefsIntoController();
         ensureThemeLoaded(false);
-        vehicleObserver.start();
+        if (prefs.getUserMode() != DimMode.OFF) {
+            vehicleObserver.start();
+            JimuObdBleManager.get(this).ensureAutoConnect();
+        }
         registerDynamicReceivers();
         applyEffectiveState();
         requestGenericLyricSync();
@@ -142,9 +153,9 @@ public class DimCastService extends Service implements DimDataHub.Listener {
                     DimMediaListenerService.ensureEnabled(this);
                 }
                 if (prefs.getUserMode() == DimMode.OFF) {
-                    presentationOwner.forceOffNow();
+                    presentationOwner.releaseToOemNormal();
                     if (vehicleObserver != null) vehicleObserver.stop();
-                    LogUtils.i(TAG, action + " reinforced forceOff and stopping self");
+                    LogUtils.i(TAG, action + " released to OEM normal and stopping self");
                     stopSelf(startId);
                     return START_NOT_STICKY;
                 } else {
@@ -201,6 +212,31 @@ public class DimCastService extends Service implements DimDataHub.Listener {
                 }
             } else if (ACTION_QUERY_STATE.equals(action)) {
                 broadcastStateChanged(modeController.resolveVisualState());
+            } else if (ACTION_OBD_CMD.equals(action)) {
+                handleExternalObdCmd(intent);
+            } else if (ACTION_OBD_BLE_OTA.equals(action)) {
+                handleExternalObdBleOta(intent);
+            } else if (ACTION_SET_OVERSPEED_MODE.equals(action)) {
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy policy =
+                        com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy.fromName(
+                                intent.getStringExtra("mode"), null);
+                if (policy != null) {
+                    setOverspeedAlertPolicy(policy);
+                }
+            } else if (ACTION_TEST_OVERSPEED.equals(action)) {
+                if (intent.getBooleanExtra("stop", false)) {
+                    stopOverspeedPreview();
+                } else {
+                    boolean continuous = intent.getBooleanExtra("continuous", false);
+                    long defaultDur = continuous
+                            ? com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.MAX_CONTINUOUS_PREVIEW_MS
+                            : 5_000L;
+                    long dur = intent.getLongExtra("durationMs", defaultDur);
+                    int level = intent.getIntExtra("level",
+                            com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_SEVERE);
+                    boolean nightSim = intent.getBooleanExtra("nightSim", false);
+                    triggerOverspeedPreview(dur, level, nightSim, continuous);
+                }
             } else if (ACTION_APPLY_PREFS.equals(action)) {
                 DimDataHub.get().reloadPrefs(this);
                 loadPrefsIntoController();
@@ -228,6 +264,9 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         unregisterDynamicReceivers();
         if (quickBall != null) quickBall.hide();
         if (vehicleObserver != null) vehicleObserver.stop();
+        if (!settingsActive && JimuObdBleManager.get(this).getState() != JimuObdBleManager.ConnState.OTA_RUNNING) {
+            JimuObdBleManager.get(this).disconnect(false);
+        }
         if (presentationOwner != null) presentationOwner.destroy();
         if (overlayHost != null) overlayHost.destroy();
         importExec.shutdownNow();
@@ -245,11 +284,20 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         if (naviChanged) {
             main.post(() -> {
                 if (destroyed || modeController == null) return;
-                modeController.setAmapPresenting(DimDataHub.get().isAmapPresenting());
+                syncNaviStateIntoController();
                 applyEffectiveState();
             });
-        } else if (overlayHost != null) {
-            overlayHost.requestRender();
+        } else {
+            if (modeController != null) {
+                main.post(() -> {
+                    if (!destroyed && modeController != null) {
+                        syncVehicleFastPolling(modeController.resolveVisualState());
+                    }
+                });
+            }
+            if (overlayHost != null) {
+                overlayHost.requestRender();
+            }
         }
     }
 
@@ -258,6 +306,13 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         prefs.setUserMode(mode);
         modeController.setUserMode(mode);
         if (quickBall != null) quickBall.updateLabel(mode);
+        if (vehicleObserver != null) {
+            if (mode == DimMode.OFF && !settingsActive) {
+                vehicleObserver.stop();
+            } else {
+                vehicleObserver.start();
+            }
+        }
         applyEffectiveState();
         broadcastStateChanged(modeController.resolveVisualState());
     }
@@ -314,6 +369,69 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         }
     }
 
+    private void handleExternalObdCmd(Intent intent) {
+        if (intent == null) return;
+        String cmd = intent.getStringExtra(EXTRA_OBD_CMD);
+        if (cmd == null || cmd.trim().isEmpty()) return;
+        String norm = cmd.trim().toUpperCase(java.util.Locale.ROOT);
+        JimuObdBleManager mgr = JimuObdBleManager.get(this);
+        if ("CONNECT".equals(norm)) {
+            mgr.ensureAutoConnect();
+        } else if ("DISCONNECT".equals(norm)) {
+            mgr.disconnect(true);
+        } else if ("WIFI_AP".equals(norm)) {
+            mgr.sendWifiCommand("AP");
+        } else if ("WIFI_STA".equals(norm)) {
+            mgr.sendWifiCommand("STA");
+        } else if ("WIFI_APSTA".equals(norm)) {
+            mgr.sendWifiCommand("APSTA");
+        } else if ("WIFI_OFF".equals(norm)) {
+            mgr.sendWifiCommand("OFF");
+        } else if ("TELE_ON".equals(norm)) {
+            mgr.sendFeatureCommand("TELE:1");
+        } else if ("TELE_OFF".equals(norm)) {
+            mgr.sendFeatureCommand("TELE:0");
+        } else if ("CAP_START".equals(norm)) {
+            String lbl = intent.getStringExtra(EXTRA_OBD_LABEL);
+            mgr.sendFeatureCommand((lbl != null && !lbl.trim().isEmpty()) ? ("CAP:START:" + lbl.trim()) : "CAP:START:auto");
+        } else if ("CAP_STOP".equals(norm)) {
+            mgr.sendFeatureCommand("CAP:STOP");
+        } else if ("CAP_SAVE60".equals(norm)) {
+            mgr.sendFeatureCommand("CAP:SAVE60");
+        } else if ("MARK".equals(norm)) {
+            String lbl = intent.getStringExtra(EXTRA_OBD_LABEL);
+            mgr.sendFeatureCommand("MARK:" + ((lbl != null && !lbl.trim().isEmpty()) ? lbl.trim() : "AUTO_MARK"));
+        } else {
+            LogUtils.w(TAG, "Unsupported ACTION_OBD_CMD: " + cmd);
+        }
+    }
+
+    private void handleExternalObdBleOta(Intent intent) {
+        android.net.Uri uri = extractThemeUri(intent);
+        if (uri == null || importExec.isShutdown() || destroyed) return;
+        final String name = uri.getLastPathSegment() != null ? uri.getLastPathSegment() : "ota.jota";
+        importExec.execute(() -> {
+            try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
+                if (is == null) return;
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                int total = 0;
+                while ((n = is.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_OBD_OTA_BYTES) {
+                        LogUtils.w(TAG, "ACTION_OBD_BLE_OTA rejected: file > 4MB");
+                        return;
+                    }
+                    bos.write(buf, 0, n);
+                }
+                JimuObdBleManager.get(this).startBleOta(bos.toByteArray(), name);
+            } catch (Throwable t) {
+                LogUtils.w(TAG, "ACTION_OBD_BLE_OTA read failed: " + t.getMessage());
+            }
+        });
+    }
+
     private void handleDeleteTheme(String themeKeyOrId, String fileName) {
         boolean removed = themeRepo.deleteInternalTheme(themeKeyOrId, fileName);
         LogUtils.i(TAG, "DELETE_THEME key=" + themeKeyOrId + " file=" + fileName + " removed=" + removed);
@@ -349,6 +467,52 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         modeController.setIdleFallbackToTheme(fallbackToTheme);
         applyEffectiveState();
         broadcastStateChanged(modeController.resolveVisualState());
+    }
+
+    public void setOverspeedAlertPolicy(com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy policy) {
+        if (policy == null) return;
+        prefs.setOverspeedAlertPolicy(policy);
+        DimDataHub.get().setOverspeedAlertPolicy(policy);
+        applyEffectiveState();
+    }
+
+    private final Runnable overspeedPreviewExpireTask = () -> {
+        if (!destroyed && overlayHost != null) {
+            overlayHost.requestRender();
+        }
+    };
+
+    public void triggerOverspeedPreview(long durationMs) {
+        triggerOverspeedPreview(
+                durationMs,
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_SEVERE,
+                false,
+                false);
+    }
+
+    public boolean triggerOverspeedPreview(long durationMs, int level, boolean nightSim, boolean continuous) {
+        long maxDur = continuous
+                ? com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.MAX_CONTINUOUS_PREVIEW_MS
+                : 15_000L;
+        long clamped = Math.max(1_000L, Math.min(maxDur, durationMs));
+        long until = DimDataHub.get().triggerOverspeedPreview(clamped, level, nightSim, continuous);
+        main.removeCallbacks(overspeedPreviewExpireTask);
+        if (overlayHost != null) {
+            overlayHost.requestRender();
+        }
+        if (until > 0L) {
+            main.postDelayed(overspeedPreviewExpireTask, clamped + 80L);
+            return true;
+        }
+        return false;
+    }
+
+    public void stopOverspeedPreview() {
+        main.removeCallbacks(overspeedPreviewExpireTask);
+        DimDataHub.get().clearOverspeedPreview();
+        if (overlayHost != null) {
+            overlayHost.requestRender();
+        }
     }
 
     public void reloadThemesAndRefresh() {
@@ -388,6 +552,20 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         return modeController.resolveEffectiveMode();
     }
 
+    public int getShowPresentationOption() {
+        return modeController != null
+                ? modeController.getShowPresentationOption()
+                : DimModeController.SHOW_OPT_UNKNOWN;
+    }
+
+    public boolean isAmapPhysicallyVisible() {
+        return modeController != null && modeController.isAmapPhysicallyVisible();
+    }
+
+    public boolean isOemModeHintForTheme() {
+        return modeController != null && modeController.isOemModeHintForTheme();
+    }
+
     public boolean isOverlayThemeMissingLyric() {
         return !mainHasLyric;
     }
@@ -405,10 +583,17 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     private void loadPrefsIntoController() {
         modeController.setUserMode(prefs.getUserMode());
         modeController.setIdleFallbackToTheme(prefs.isIdleFallbackToTheme());
-        modeController.setAmapPresenting(DimDataHub.get().isAmapPresenting());
+        syncNaviStateIntoController();
         if (quickBall != null) {
             quickBall.setVisible(prefs.isShowQuickBall(), prefs.getUserMode());
         }
+    }
+
+    private void syncNaviStateIntoController() {
+        DimDataHub hub = DimDataHub.get();
+        modeController.setAmapPresenting(hub.isAmapPresenting());
+        modeController.setNavigating(hub.isNavigating());
+        modeController.setShowPresentationOption(hub.getShowPresentationOption());
     }
 
     private void ensureThemeLoaded(boolean forceReload) {
@@ -430,25 +615,41 @@ public class DimCastService extends Service implements DimDataHub.Listener {
     }
 
     private boolean settingsActive;
+    private boolean lastVehicleFastPolling;
+
+    private void syncVehicleFastPolling(DimVisualState vs) {
+        if (vehicleObserver == null || vs == null) return;
+        boolean needFast = vs.isDisplayActive() || settingsActive
+                || (vs == DimVisualState.PURE_MAP && DimDataHub.get().hasActiveCameraOrNativeOverspeed());
+        if (needFast != lastVehicleFastPolling) {
+            lastVehicleFastPolling = needFast;
+            vehicleObserver.setFastPolling(needFast);
+        }
+    }
 
     public void setSettingsActive(boolean active) {
         this.settingsActive = active;
-        if (vehicleObserver != null) {
-            DimVisualState vs = modeController.resolveVisualState();
-            vehicleObserver.setFastPolling(vs.isDisplayActive() || settingsActive);
+        if (vehicleObserver != null && prefs != null && prefs.getUserMode() == DimMode.OFF) {
+            if (active) {
+                vehicleObserver.start();
+            } else {
+                vehicleObserver.stop();
+            }
+        }
+        if (modeController != null) {
+            syncVehicleFastPolling(modeController.resolveVisualState());
         }
     }
 
     private void applyEffectiveState() {
         DimVisualState vs = modeController.resolveVisualState();
-        if (vehicleObserver != null) {
-            vehicleObserver.setFastPolling(vs.isDisplayActive() || settingsActive);
-        }
+        syncVehicleFastPolling(vs);
         overlayHost.setVisualState(vs);
         presentationOwner.updateVisualState(vs);
         String sig = buildStateSignature(vs);
         if (!sig.equals(lastBroadcastSignature)) {
             lastBroadcastSignature = sig;
+            LogUtils.i(TAG, "state=" + sig);
             broadcastStateChanged(vs);
         }
     }
@@ -458,9 +659,13 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         boolean idleFallback = prefs.isIdleFallbackToTheme();
         boolean amap = DimDataHub.get().isAmapPresenting();
         boolean navi = DimDataHub.get().isNavigating();
+        int showOpt = DimDataHub.get().getShowPresentationOption();
+        boolean amapVisible = modeController.isAmapPhysicallyVisible();
+        boolean oemHint = modeController.isOemModeHintForTheme();
         boolean attached = overlayHost != null && overlayHost.isAttached();
         return prefs.getUserMode().name() + "|" + vs.name()
-                + "|" + amap + "|" + navi + "|" + attached
+                + "|" + amap + "|" + navi + "|opt=" + showOpt
+                + "|vis=" + amapVisible + "|hint=" + oemHint + "|" + attached
                 + "|" + mainKey + "|" + idleFallback
                 + "|" + isOverlayThemeMissingLyric();
     }
@@ -476,6 +681,9 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         String idleKey = idleFallback ? mainKey : "";
         boolean amap = DimDataHub.get().isAmapPresenting();
         boolean navi = DimDataHub.get().isNavigating();
+        int showOpt = DimDataHub.get().getShowPresentationOption();
+        boolean amapVisible = modeController.isAmapPhysicallyVisible();
+        boolean oemHint = modeController.isOemModeHintForTheme();
         boolean attached = overlayHost != null && overlayHost.isAttached();
         boolean missingLyric = isOverlayThemeMissingLyric();
 
@@ -485,6 +693,9 @@ public class DimCastService extends Service implements DimDataHub.Listener {
         base.putExtra("visualState", safeVs.name());
         base.putExtra("amapPresenting", amap);
         base.putExtra("navigating", navi);
+        base.putExtra("showPresentationOption", showOpt);
+        base.putExtra("amapPhysicallyVisible", amapVisible);
+        base.putExtra("oemModeHintForTheme", oemHint);
         base.putExtra("overlayAttached", attached);
         base.putExtra("overlayMissingLyric", missingLyric);
         base.putExtra("idleFallbackToTheme", idleFallback);

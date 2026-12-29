@@ -49,6 +49,7 @@ public final class DimVehicleObserver {
     private static volatile boolean sBleConnected;
     private static volatile VehicleProfile sVehicleProfile = VehicleProfile.unknown();
     private static volatile SignalArbiter sActiveArbiter;
+    private static volatile DimVehicleObserver sActiveObserver;
 
     private final Context appContext;
     private final DimPreferences prefs;
@@ -59,6 +60,7 @@ public final class DimVehicleObserver {
     private volatile long lastMediumPollMs;
     private volatile long lastSlowPollMs;
     private final AtomicBoolean mediumDirty = new AtomicBoolean(false);
+    private final AtomicBoolean bleThermalDirty = new AtomicBoolean(false);
     private int lifecycleGen;
 
     private volatile VehicleProfile vehicleProfile = VehicleProfile.unknown();
@@ -159,6 +161,7 @@ public final class DimVehicleObserver {
                 SystemClock::elapsedRealtime);
         arbiter = nextArbiter;
         sActiveArbiter = nextArbiter;
+        sActiveObserver = this;
 
         telemetryThread = new HandlerThread("DimTelemetry");
         telemetryThread.start();
@@ -185,14 +188,28 @@ public final class DimVehicleObserver {
 
         updateNightFromConfig(appContext.getResources().getConfiguration());
         h.post(() -> {
+            AndroidSystemSignalProvider sys;
+            SmartCloudWeatherProvider wx;
+            AdaptApiSignalProvider adapt;
+            VhalSignalProvider vhal;
+            synchronized (DimVehicleObserver.this) {
+                if (!isGenActive(gen)) return;
+                sys = systemProvider;
+                wx = weatherProvider;
+                adapt = adaptProvider;
+                vhal = vhalProvider;
+            }
+            if (sys != null) sys.start(signalSink, vehicleProfile);
             if (!isGenActive(gen)) return;
-            systemProvider.start(signalSink, vehicleProfile);
-            weatherProvider.start(signalSink, vehicleProfile);
-            adaptProvider.start(signalSink, vehicleProfile);
-            sAdaptApiConnected = adaptProvider.isConnected();
+            if (wx != null) wx.start(signalSink, vehicleProfile);
+            if (!isGenActive(gen)) return;
+            if (adapt != null) {
+                adapt.start(signalSink, vehicleProfile);
+                sAdaptApiConnected = adapt.isConnected();
+            }
             refreshVehicleProfile(null, null);
             if (!isGenActive(gen)) return;
-            vhalProvider.start(signalSink, vehicleProfile);
+            if (vhal != null) vhal.start(signalSink, vehicleProfile);
             if (!isGenActive(gen)) return;
             pollTask.run();
         });
@@ -220,12 +237,14 @@ public final class DimVehicleObserver {
         if (arbiter != null) arbiter.clearAll();
         arbiter = null;
         sActiveArbiter = null;
+        if (sActiveObserver == this) sActiveObserver = null;
         sVhalConnected = false;
         sAdaptApiConnected = false;
         sBleConnected = false;
         lastMediumPollMs = 0L;
         lastSlowPollMs = 0L;
         mediumDirty.set(false);
+        bleThermalDirty.set(false);
         HandlerThread ht = telemetryThread;
         telemetryThread = null;
         if (ht != null) ht.quitSafely();
@@ -245,7 +264,7 @@ public final class DimVehicleObserver {
         }
     }
 
-    /** External BLE ingress hook (shared by Phase 4 AIDL IPC service and optional direct GATT provider). */
+    /** External BLE ingress hook (shared by Phase 4 AIDL IPC service and direct JimuOBD GATT manager). */
     public static int ingestExternalSamples(Collection<SignalSample> samples) {
         SignalArbiter a = sActiveArbiter;
         if (a == null || samples == null || samples.isEmpty()) return 0;
@@ -258,7 +277,21 @@ public final class DimVehicleObserver {
         }
         int n = a.submitBatch(samples);
         if (sawBle && n > 0) {
+            boolean becameConnected = !sBleConnected;
             sBleConnected = true;
+            DimVehicleObserver obs = sActiveObserver;
+            if (obs != null) {
+                if (becameConnected) {
+                    obs.updateProfileBleFlag(true);
+                }
+                obs.bleThermalDirty.set(true);
+                long now = SystemClock.elapsedRealtime();
+                for (SignalSample s : samples) {
+                    if (s != null && (s.key == SignalKey.SPEED_KMH || s.key == SignalKey.GEAR || s.key == SignalKey.RPM)) {
+                        obs.forwardLiveEventIfSelected(a, s.key, now);
+                    }
+                }
+            }
         }
         return n;
     }
@@ -269,6 +302,11 @@ public final class DimVehicleObserver {
         int removed = a != null ? a.invalidateSource(source) : 0;
         if (source != null && source.isBleSource()) {
             sBleConnected = false;
+            DimVehicleObserver obs = sActiveObserver;
+            if (obs != null) {
+                obs.updateProfileBleFlag(false);
+                obs.bleThermalDirty.set(true);
+            }
         }
         return removed;
     }
@@ -513,6 +551,11 @@ public final class DimVehicleObserver {
                         med.cellularSignal, med.phoneConn, med.phoneBat);
             }
             w.setFastDynamics(rpmVal, accPct, brkPct, stAng, accM);
+            if (slow == null && (sBleConnected || bleThermalDirty.getAndSet(false))) {
+                w.setThermalTemps(
+                        floatOrNaN(a.resolve(SignalKey.COOLANT_TEMP_C, now)),
+                        floatOrNaN(a.resolve(SignalKey.OIL_TEMP_C, now)));
+            }
             w.setProvenance(prov, vp);
         });
 

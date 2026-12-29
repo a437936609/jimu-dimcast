@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Oem.NoActionBar" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/oem_canvas</item>
+        <item name="android:colorBackground">@color/oem_canvas</item>
+        <item name="android:colorPrimary">@color/oem_accent</item>
+        <item name="android:colorAccent">@color/oem_accent</item>
+        <item name="android:textColorPrimary">@color/oem_text_primary</item>
+        <item name="android:textColorSecondary">@color/oem_text_secondary</item>
+        <item name="android:statusBarColor">@color/oem_canvas</item>
+        <item name="android:navigationBarColor">@color/oem_canvas</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/OemDialogTheme</item>
+    </style>
+
+    <style name="OemDialogTheme" parent="@android:style/Theme.Dialog">
+        <item name="android:backgroundDimAmount">0.70</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
+</resources>

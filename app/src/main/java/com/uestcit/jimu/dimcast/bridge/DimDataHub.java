@@ -87,6 +87,16 @@ public final class DimDataHub {
             accelMps2 = accM;
         }
 
+        public void setThermalTemps(float coolantVal, float oilVal) {
+            if (!active) return;
+            if (numChanged(coolantTempC, coolantVal, 0.5f)
+                    || numChanged(oilTempC, oilVal, 0.5f)) {
+                changed = true;
+            }
+            coolantTempC = coolantVal;
+            oilTempC = oilVal;
+        }
+
         public void setMediumExtended(float tFL, float tFR, float tRL, float tRR, int tWarn,
                                       boolean dOpen, String dLabel) {
             if (numChanged(tireFLKpa, tFL, 1f) || numChanged(tireFRKpa, tFR, 1f)
@@ -360,6 +370,7 @@ public final class DimDataHub {
     private boolean presentationReady;
     private boolean amapPresenting;
     private boolean naviForceOff;
+    private int showPresentationOption = -1;
     private String naviRoadName = "";
     private String naviCurRoadName = "";
     private int naviNextTurnDistM;
@@ -370,6 +381,8 @@ public final class DimDataHub {
     private int naviCameraType;
     private int naviCameraDistM;
     private int naviCameraSpeed;
+    private int naviCurSpeed;
+    private int naviLimitedSpeed;
     private String naviSapaName = "";
     private int naviSapaDistM;
     private boolean naviLaneEnabled;
@@ -508,6 +521,37 @@ public final class DimDataHub {
     private String trafficLightsJson = "";
     private long trafficLightUpdatedElapsedMs;
 
+    // Native Amap 9.5 overspeed state (KEY_TYPE=60074) + policy & local preview
+    private int nativeOverSpeedCamType;
+    private int nativeOverSpeedInterval;
+    private int nativeOverSpeedRoad;
+    private int nativeOverSpeedFullScreen;
+    private int nativeOverSpeedLimitCam;
+    private int nativeOverSpeedIntervalLim;
+    private int nativeOverSpeedAvgSpeed;
+    private long nativeOverSpeedUpdatedElapsedMs;
+    private com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy overspeedAlertPolicy =
+            DimPreferences.DEFAULT_OVERSPEED_ALERT_POLICY;
+    private boolean overspeedAllowInTheme = DimPreferences.DEFAULT_OVERSPEED_ALLOW_IN_THEME;
+    private com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.ColorStyle overspeedColorStyle =
+            DimPreferences.DEFAULT_OVERSPEED_COLOR_STYLE;
+    private com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.EdgeScope overspeedEdgeScope =
+            DimPreferences.DEFAULT_OVERSPEED_EDGE_SCOPE;
+    private int overspeedIntensityPct = DimPreferences.DEFAULT_OVERSPEED_INTENSITY_PCT;
+    private int overspeedWidthPct = DimPreferences.DEFAULT_OVERSPEED_WIDTH_PCT;
+    private int overspeedPulseSpeedPct = DimPreferences.DEFAULT_OVERSPEED_PULSE_SPEED_PCT;
+    private int overspeedNightIntensityPct = DimPreferences.DEFAULT_OVERSPEED_NIGHT_INTENSITY_PCT;
+    private int overspeedCanOffsetKmh = DimPreferences.DEFAULT_OVERSPEED_CAN_OFFSET_KMH;
+    private long overspeedPreviewUntilElapsedMs;
+    private int overspeedPreviewLevel = com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_SEVERE;
+    private boolean overspeedPreviewNightSim;
+    private static final long NAVI_SPEED_FRESH_MS = 6_000L;
+    private long naviCurSpeedUpdatedElapsedMs;
+    private boolean overspeedPreviewContinuous;
+    private boolean fallbackOverspeedLatched;
+    private boolean nativeOverspeedLatched;
+    private int prevOverspeedLevel;
+
     // Calibration / user settings cache
     private volatile Map<SignalKey, SignalSample> provenanceSnapshot = Collections.emptyMap();
     private volatile VehicleProfile vehicleProfile = VehicleProfile.unknown();
@@ -556,8 +600,177 @@ public final class DimDataHub {
             pillAlpha = prefs.getPillAlpha();
             showCalibrator = prefs.isShowCalibrator();
             showDebugHud = prefs.isShowDebugHud();
+            com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy nextPolicy =
+                    prefs.getOverspeedAlertPolicy();
+            if (overspeedAlertPolicy != nextPolicy) {
+                fallbackOverspeedLatched = false;
+                nativeOverspeedLatched = false;
+                prevOverspeedLevel = 0;
+            }
+            overspeedAlertPolicy = nextPolicy;
+            overspeedAllowInTheme = prefs.isOverspeedAllowInTheme();
+            overspeedColorStyle = prefs.getOverspeedColorStyle();
+            overspeedEdgeScope = prefs.getOverspeedEdgeScope();
+            overspeedIntensityPct = prefs.getOverspeedIntensityPct();
+            overspeedWidthPct = prefs.getOverspeedWidthPct();
+            overspeedPulseSpeedPct = prefs.getOverspeedPulseSpeedPct();
+            overspeedNightIntensityPct = prefs.getOverspeedNightIntensityPct();
+            overspeedCanOffsetKmh = prefs.getOverspeedCanOffsetKmh();
         }
         notifyListeners(false);
+    }
+
+    public void setOverspeedAlertPolicy(com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy policy) {
+        com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy next =
+                policy == null ? DimPreferences.DEFAULT_OVERSPEED_ALERT_POLICY : policy;
+        boolean changed;
+        synchronized (lock) {
+            changed = this.overspeedAlertPolicy != next;
+            this.overspeedAlertPolicy = next;
+            if (changed) {
+                this.fallbackOverspeedLatched = false;
+                this.nativeOverspeedLatched = false;
+                this.prevOverspeedLevel = 0;
+            }
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.AlertPolicy getOverspeedAlertPolicy() {
+        synchronized (lock) { return overspeedAlertPolicy; }
+    }
+
+    /** Triggers a local preview flash on Display 1 for {@code durationMs} (clamped to 1..15s). */
+    public long triggerOverspeedPreview(long durationMs) {
+        return triggerOverspeedPreview(
+                durationMs,
+                com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_SEVERE,
+                false,
+                false);
+    }
+
+    /**
+     * Triggers a local overspeed preview on Display 1 with explicit level (L1/L2), optional simulated
+     * night brightness, and optional continuous mode (max 120s failsafe, auto-blocked when driving).
+     * Returns monotonic deadline (>0) or {@code 0L} if blocked by the driving safety guardrail.
+     */
+    public long triggerOverspeedPreview(long durationMs, int level, boolean nightSim, boolean continuous) {
+        long maxDur = continuous
+                ? com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.MAX_CONTINUOUS_PREVIEW_MS
+                : 15_000L;
+        long clamped = Math.max(1_000L, Math.min(maxDur, durationMs));
+        int safeLevel = level == com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_MILD
+                ? com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_MILD
+                : com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.LEVEL_SEVERE;
+        long until;
+        synchronized (lock) {
+            if (continuous && com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator
+                    .isContinuousPreviewBlockedByDriving(speedKmh, gear)) {
+                this.overspeedPreviewUntilElapsedMs = 0L;
+                this.overspeedPreviewContinuous = false;
+                this.overspeedPreviewNightSim = false;
+                until = 0L;
+            } else {
+                until = SystemClock.elapsedRealtime() + clamped;
+                this.overspeedPreviewUntilElapsedMs = until;
+                this.overspeedPreviewLevel = safeLevel;
+                this.overspeedPreviewNightSim = nightSim;
+                this.overspeedPreviewContinuous = continuous;
+            }
+        }
+        notifyListeners(false);
+        return until;
+    }
+
+    public boolean isOverspeedContinuousPreviewActive() {
+        long now = SystemClock.elapsedRealtime();
+        synchronized (lock) {
+            if (!overspeedPreviewContinuous || overspeedPreviewUntilElapsedMs <= now) {
+                return false;
+            }
+            return !com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator
+                    .isContinuousPreviewBlockedByDriving(speedKmh, gear);
+        }
+    }
+
+    public void clearOverspeedPreview() {
+        boolean changed;
+        synchronized (lock) {
+            changed = this.overspeedPreviewUntilElapsedMs != 0L
+                    || this.overspeedPreviewContinuous
+                    || this.overspeedPreviewNightSim;
+            this.overspeedPreviewUntilElapsedMs = 0L;
+            this.overspeedPreviewContinuous = false;
+            this.overspeedPreviewNightSim = false;
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public void updateNativeOverspeed(
+            int camType, int interval, int road, int fullScreen,
+            int limitCam, int intervalLim, int avgSpeed) {
+        long now = SystemClock.elapsedRealtime();
+        boolean changed;
+        synchronized (lock) {
+            int nCam = Math.max(0, Math.min(2, camType));
+            int nInt = interval != 0 ? 1 : 0;
+            int nRoad = road != 0 ? 1 : 0;
+            int nFull = fullScreen != 0 ? 1 : 0;
+            int nLim = Math.max(0, Math.min(255, limitCam));
+            int nIlim = Math.max(0, Math.min(255, intervalLim));
+            int nAvg = Math.max(0, Math.min(400, avgSpeed));
+            boolean wasFresh = nativeOverSpeedUpdatedElapsedMs > 0L
+                    && (now - nativeOverSpeedUpdatedElapsedMs) <= com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.NATIVE_ACTIVE_TIMEOUT_MS;
+            changed = !wasFresh
+                    || nativeOverSpeedCamType != nCam
+                    || nativeOverSpeedInterval != nInt
+                    || nativeOverSpeedRoad != nRoad
+                    || nativeOverSpeedFullScreen != nFull
+                    || nativeOverSpeedLimitCam != nLim
+                    || nativeOverSpeedIntervalLim != nIlim
+                    || nativeOverSpeedAvgSpeed != nAvg;
+            nativeOverSpeedCamType = nCam;
+            nativeOverSpeedInterval = nInt;
+            nativeOverSpeedRoad = nRoad;
+            nativeOverSpeedFullScreen = nFull;
+            nativeOverSpeedLimitCam = nLim;
+            nativeOverSpeedIntervalLim = nIlim;
+            nativeOverSpeedAvgSpeed = nAvg;
+            nativeOverSpeedUpdatedElapsedMs = now;
+            fallbackOverspeedLatched = false;
+            if (nCam == 0 && nInt == 0 && nFull == 0) {
+                nativeOverspeedLatched = false;
+                prevOverspeedLevel = 0;
+            }
+        }
+        if (changed) notifyListeners(false);
+    }
+
+    public boolean hasActiveCameraForFallback() {
+        synchronized (lock) {
+            return hasActiveCameraForFallbackLocked();
+        }
+    }
+
+    public boolean hasActiveCameraOrNativeOverspeed() {
+        long now = SystemClock.elapsedRealtime();
+        synchronized (lock) {
+            if (hasActiveCameraForFallbackLocked()) {
+                return true;
+            }
+            boolean nativeFresh = nativeOverSpeedUpdatedElapsedMs > 0L
+                    && (now - nativeOverSpeedUpdatedElapsedMs)
+                            <= com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.NATIVE_ACTIVE_TIMEOUT_MS;
+            return nativeFresh && (nativeOverSpeedCamType > 0 || nativeOverSpeedInterval != 0);
+        }
+    }
+
+    private boolean hasActiveCameraForFallbackLocked() {
+        return (amapPresenting || navigating || cruising)
+                && naviCameraSpeed > 0
+                && naviCameraDistM > 0
+                && naviCameraDistM <= com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.FALLBACK_MAX_CAMERA_DIST_M
+                && com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.isSpeedCameraType(naviCameraType);
     }
 
     public boolean isMediaActivelyPlaying() {
@@ -800,6 +1013,87 @@ public final class DimDataHub {
 
     public boolean isNaviForceOff() {
         synchronized (lock) { return naviForceOff; }
+    }
+
+    public int getShowPresentationOption() {
+        synchronized (lock) { return showPresentationOption; }
+    }
+
+    /**
+     * Atomically updates cast flags and navigation telemetry under one lock acquisition so listeners
+     * receive at most one {@code onDataChanged(true)} notification with consistent {@code amapPresenting}
+     * and {@code presentationReady} values.
+     */
+    public void updateNaviStateWithCastFlags(
+            boolean amapPresenting, boolean forceOff, int showPresentationOption,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady,
+            String roadName, String curRoadName, int nextTurnDistM, int remainDistM, int remainTimeSec,
+            int turnId, String arrowSvg, int cameraType, int cameraDistM, int cameraSpeed,
+            String sapaName, int sapaDistM, boolean laneEnabled, int laneCount, String laneIcons) {
+        updateNaviStateWithCastFlags(
+                amapPresenting, forceOff, showPresentationOption,
+                navigating, cruising, crossViewShowing, presentationReady,
+                roadName, curRoadName, nextTurnDistM, remainDistM, remainTimeSec,
+                turnId, arrowSvg, cameraType, cameraDistM, cameraSpeed, 0, 0,
+                sapaName, sapaDistM, laneEnabled, laneCount, laneIcons);
+    }
+
+    public void updateNaviStateWithCastFlags(
+            boolean amapPresenting, boolean forceOff, int showPresentationOption,
+            boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady,
+            String roadName, String curRoadName, int nextTurnDistM, int remainDistM, int remainTimeSec,
+            int turnId, String arrowSvg, int cameraType, int cameraDistM, int cameraSpeed,
+            int curSpeed, int limitedSpeed,
+            String sapaName, int sapaDistM, boolean laneEnabled, int laneCount, String laneIcons) {
+        boolean changed;
+        synchronized (lock) {
+            int safeCurSpeed = Math.max(0, curSpeed);
+            int safeLimitedSpeed = Math.max(0, limitedSpeed);
+            changed = this.amapPresenting != amapPresenting || this.naviForceOff != forceOff
+                    || this.showPresentationOption != showPresentationOption
+                    || this.navigating != navigating || this.cruising != cruising
+                    || this.crossViewShowing != crossViewShowing || this.presentationReady != presentationReady
+                    || !safe(roadName).equals(this.naviRoadName) || !safe(curRoadName).equals(this.naviCurRoadName)
+                    || this.naviNextTurnDistM != Math.max(0, nextTurnDistM)
+                    || this.naviRemainDistM != Math.max(0, remainDistM)
+                    || this.naviRemainTimeSec != Math.max(0, remainTimeSec)
+                    || this.naviTurnId != Math.max(0, turnId)
+                    || !safe(arrowSvg).equals(this.naviArrowSvg)
+                    || this.naviCameraType != Math.max(0, cameraType)
+                    || this.naviCameraDistM != Math.max(0, cameraDistM)
+                    || this.naviCameraSpeed != Math.max(0, cameraSpeed)
+                    || this.naviCurSpeed != safeCurSpeed
+                    || this.naviLimitedSpeed != safeLimitedSpeed
+                    || !safe(sapaName).equals(this.naviSapaName)
+                    || this.naviSapaDistM != Math.max(0, sapaDistM)
+                    || this.naviLaneEnabled != laneEnabled
+                    || this.naviLaneCount != Math.max(0, laneCount)
+                    || !safe(laneIcons).equals(this.naviLaneIcons);
+            this.amapPresenting = amapPresenting;
+            this.naviForceOff = forceOff;
+            this.showPresentationOption = showPresentationOption;
+            this.navigating = navigating; this.cruising = cruising;
+            this.crossViewShowing = crossViewShowing; this.presentationReady = presentationReady;
+            this.naviRoadName = safe(roadName); this.naviCurRoadName = safe(curRoadName);
+            this.naviNextTurnDistM = Math.max(0, nextTurnDistM);
+            this.naviRemainDistM = Math.max(0, remainDistM);
+            this.naviRemainTimeSec = Math.max(0, remainTimeSec);
+            this.naviTurnId = Math.max(0, turnId);
+            this.naviArrowSvg = safe(arrowSvg);
+            this.naviCameraType = Math.max(0, cameraType);
+            this.naviCameraDistM = Math.max(0, cameraDistM);
+            this.naviCameraSpeed = Math.max(0, cameraSpeed);
+            this.naviCurSpeed = safeCurSpeed;
+            this.naviCurSpeedUpdatedElapsedMs = (safeCurSpeed > 0 && (navigating || cruising || amapPresenting))
+                    ? SystemClock.elapsedRealtime() : 0L;
+            this.naviLimitedSpeed = safeLimitedSpeed;
+            this.naviSapaName = safe(sapaName);
+            this.naviSapaDistM = Math.max(0, sapaDistM);
+            this.naviLaneEnabled = laneEnabled;
+            this.naviLaneCount = Math.max(0, laneCount);
+            this.naviLaneIcons = safe(laneIcons);
+        }
+        if (changed) notifyListeners(true);
     }
 
     public void updateNaviState(boolean navigating, boolean cruising, boolean crossViewShowing, boolean presentationReady, String roadName) {
@@ -1090,6 +1384,48 @@ public final class DimDataHub {
 
             boolean tlFresh = trafficLightCount > 0 && trafficLightUpdatedElapsedMs > 0L
                     && (nowElapsed - trafficLightUpdatedElapsedMs) <= TRAFFIC_LIGHT_EXPIRE_MS;
+            if (overspeedPreviewContinuous && com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator
+                    .isContinuousPreviewBlockedByDriving(speedKmh, gear)) {
+                overspeedPreviewUntilElapsedMs = 0L;
+                overspeedPreviewContinuous = false;
+                overspeedPreviewNightSim = false;
+            }
+            if (overspeedPreviewUntilElapsedMs > 0L && nowElapsed >= overspeedPreviewUntilElapsedMs) {
+                overspeedPreviewUntilElapsedMs = 0L;
+                overspeedPreviewContinuous = false;
+                overspeedPreviewNightSim = false;
+            }
+            boolean naviSpeedFresh = naviCurSpeed > 0 && naviCurSpeedUpdatedElapsedMs > 0L
+                    && nowElapsed >= naviCurSpeedUpdatedElapsedMs
+                    && (nowElapsed - naviCurSpeedUpdatedElapsedMs) <= NAVI_SPEED_FRESH_MS;
+            com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.Result osRes =
+                    com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.evaluate(
+                            new com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.Input(
+                                    overspeedAlertPolicy,
+                                    nowElapsed,
+                                    overspeedPreviewUntilElapsedMs,
+                                    overspeedPreviewLevel,
+                                    nativeOverSpeedCamType,
+                                    nativeOverSpeedInterval,
+                                    nativeOverSpeedRoad,
+                                    nativeOverSpeedFullScreen,
+                                    nativeOverSpeedLimitCam,
+                                    nativeOverSpeedIntervalLim,
+                                    nativeOverSpeedAvgSpeed,
+                                    nativeOverSpeedUpdatedElapsedMs,
+                                    amapPresenting || navigating || cruising,
+                                    naviCameraType,
+                                    naviCameraDistM,
+                                    naviCameraSpeed,
+                                    naviSpeedFresh ? naviCurSpeed : 0,
+                                    speedKmh,
+                                    fallbackOverspeedLatched || nativeOverspeedLatched,
+                                    prevOverspeedLevel,
+                                    (float) overspeedCanOffsetKmh));
+            fallbackOverspeedLatched = osRes.fallbackActive;
+            nativeOverspeedLatched = osRes.isActive()
+                    && com.uestcit.jimu.dimcast.mode.DimOverspeedEvaluator.SOURCE_AMAP_NATIVE.equals(osRes.source);
+            prevOverspeedLevel = osRes.previewActive ? 0 : osRes.level;
             boolean active = playing || !title.isEmpty() || !lc.isEmpty() || protoPlaying;
             return DimDataSnapshot.builder()
                     .media(title, artist, album, sourcePkg, active, playing || protoPlaying, estPos, durationMs, speed, nowElapsed)
@@ -1098,6 +1434,15 @@ public final class DimDataHub {
                             naviRoadName, naviCurRoadName, naviNextTurnDistM, naviRemainDistM, naviRemainTimeSec,
                             naviTurnId, naviArrowSvg, naviCameraType, naviCameraDistM, naviCameraSpeed,
                             naviSapaName, naviSapaDistM, naviLaneEnabled, naviLaneCount, naviLaneIcons)
+                    .naviSpeeds(naviCurSpeed, naviLimitedSpeed)
+                    .overspeedAlert(
+                            osRes.level, osRes.limitKmh, osRes.source, overspeedAlertPolicy.name(),
+                            osRes.nativeFresh, osRes.previewActive, osRes.expiresAtElapsedMs)
+                    .overspeedConfig(
+                            overspeedAllowInTheme, overspeedColorStyle.name(), overspeedEdgeScope.name(),
+                            overspeedIntensityPct, overspeedWidthPct, overspeedPulseSpeedPct,
+                            overspeedNightIntensityPct, overspeedCanOffsetKmh,
+                            osRes.previewActive && overspeedPreviewNightSim)
                     .trafficLights(
                             tlFresh ? trafficLightCount : 0,
                             tlFresh ? trafficLightStatus : -1,
@@ -1205,8 +1550,29 @@ public final class DimDataHub {
             o.put("tripEle", Float.isFinite(s.tripEle) ? s.tripEle : JSONObject.NULL);
             o.put("avgFuel", Float.isFinite(s.avgFuel) ? s.avgFuel : JSONObject.NULL);
             o.put("avgEle", Float.isFinite(s.avgEle) ? s.avgEle : JSONObject.NULL);
+            o.put("amapPresenting", s.amapPresenting);
+            o.put("presentationReady", s.presentationReady);
+            o.put("naviForceOff", isNaviForceOff());
+            o.put("showPresentationOption", getShowPresentationOption());
             o.put("naviRoadName", s.naviRoadName);
             o.put("naviCameraSpeed", s.naviCameraSpeed);
+            o.put("naviCurSpeed", s.naviCurSpeed);
+            o.put("naviLimitedSpeed", s.naviLimitedSpeed);
+            o.put("overspeedAlertPolicy", s.overspeedAlertPolicy);
+            o.put("overspeedAlertLevel", s.overspeedAlertLevel);
+            o.put("overspeedAlertLimitKmh", s.overspeedAlertLimitKmh);
+            o.put("overspeedAlertSource", s.overspeedAlertSource);
+            o.put("overspeedNativeFresh", s.overspeedNativeFresh);
+            o.put("overspeedPreviewActive", s.overspeedPreviewActive);
+            o.put("overspeedPreviewNightSim", s.overspeedPreviewNightSim);
+            o.put("overspeedAllowInTheme", s.overspeedAllowInTheme);
+            o.put("overspeedColorStyle", s.overspeedColorStyle);
+            o.put("overspeedEdgeScope", s.overspeedEdgeScope);
+            o.put("overspeedIntensityPct", s.overspeedIntensityPct);
+            o.put("overspeedWidthPct", s.overspeedWidthPct);
+            o.put("overspeedPulseSpeedPct", s.overspeedPulseSpeedPct);
+            o.put("overspeedNightIntensityPct", s.overspeedNightIntensityPct);
+            o.put("overspeedCanOffsetKmh", s.overspeedCanOffsetKmh);
             o.put("naviRemainDistM", s.naviRemainDistM);
             o.put("trafficLightCount", s.naviTrafficLightCount);
             o.put("trafficLightStatus", s.naviTrafficLightStatus);

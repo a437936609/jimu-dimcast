@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>JimuOBD 管理后台</title>
+<style>
+:root{--bg:#0b1018;--card:#131b29;--bd:#233148;--txt:#e6eefb;--mut:#8fa3bf;--pri:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;--pur:#a855f7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;padding-bottom:40px}
+header{position:sticky;top:0;z-index:20;background:rgba(11,16,24,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd);padding:10px 12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:16px;display:flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#1e293b;color:var(--mut)}
+.pill.ok{background:rgba(16,185,129,.18);color:#34d399}
+.pill.warn{background:rgba(245,158,11,.22);color:#fbbf24}
+.pill.err{background:rgba(239,68,68,.22);color:#f87171}
+.pill.pri{background:rgba(59,130,246,.22);color:#60a5fa}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;border:1px solid var(--bd);background:var(--card);color:var(--mut);padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+.tab.active{background:var(--pri);border-color:var(--pri);color:#fff}
+main{max-width:960px;margin:0 auto;padding:12px}
+.sec{display:none}.sec.active{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:14px;color:#cbd5e1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.kpi{background:#0e1522;border:1px solid #1d293e;border-radius:8px;padding:8px 10px}
+.kpi .l{font-size:11px;color:var(--mut)}.kpi .v{font-size:17px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp{justify-content:space-between}
+button,.btn{border:1px solid var(--bd);background:#1b2639;color:var(--txt);padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button.ok{background:#059669;border-color:#059669;color:#fff}
+button.warn{background:#d97706;border-color:#d97706;color:#fff}
+button.err{background:#dc2626;border-color:#dc2626;color:#fff}
+button.sm{padding:5px 9px;font-size:12px}
+input,select,textarea{background:#0c121d;border:1px solid var(--bd);color:var(--txt);border-radius:8px;padding:7px 9px;font-size:13px;width:100%}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:160px}
+label.fld{display:block;font-size:12px;color:var(--mut);margin-bottom:8px}
+label.fld span{display:block;margin-bottom:4px}
+.sw{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1a2436}
+.sw:last-child{border-bottom:none}
+.sw input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
+table{width:100%;border-collapse:collapse;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+th,td{padding:6px 5px;border-bottom:1px solid #1b2537;text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+.b{display:inline-block;padding:2px 4px;border-radius:4px;margin-right:2px;background:#162032}
+.b.hot{background:rgba(245,158,11,.35);color:#fde68a;font-weight:700}
+.scroll{overflow-x:auto}
+pre{margin:0;background:#0a0f18;border:1px solid #1c273b;border-radius:8px;padding:10px;font-size:11px;line-height:1.45;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Consolas,monospace}
+.prog{height:10px;background:#0c1320;border-radius:99px;overflow:hidden;border:1px solid var(--bd);margin:8px 0}
+.prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--pri),var(--pur));transition:width .2s}
+.banner{padding:9px 12px;border-radius:10px;margin-bottom:10px;font-size:12px;line-height:1.5}
+.banner.err{background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.45);color:#fecaca}
+.banner.warn{background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.45);color:#fde68a}
+#authOverlay{position:fixed;inset:0;z-index:100;background:rgba(7,11,18,.95);display:flex;align-items:center;justify-content:center;padding:16px}
+.authBox{width:100%;max-width:340px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px}
+.toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid var(--pri);color:#fff;padding:8px 14px;border-radius:999px;font-size:12px;z-index:99;display:none;max-width:90vw;text-align:center}
+.mut{color:var(--mut);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:11px;background:#162236;border:1px solid #263957;color:#cbd5e1}
+@keyframes spin{to{transform:rotate(360deg)}}
+button.spinning{opacity:.78;pointer-events:none}
+button.spinning::before{content:"";width:12px;height:12px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .65s linear infinite}
+#loadingModal{position:fixed;inset:0;z-index:120;background:rgba(7,11,18,.72);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:16px}
+.loadBox{width:100%;max-width:300px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px 16px;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.loadRing{width:30px;height:30px;margin:0 auto 10px;border:3px solid rgba(59,130,246,.28);border-top-color:var(--pri);border-radius:50%;animation:spin .7s linear infinite}
+.loadTitle{font-weight:700;font-size:14px;margin-bottom:4px}
+.loadSub{color:var(--mut);font-size:12px;line-height:1.4}
+.cloudBox{margin-top:10px;padding:10px;border-radius:10px;background:#0c1320;border:1px solid #22324d;display:none}
+</style>
+</head>
+<body>
+
+<div id="loadingModal">
+  <div class="loadBox">
+    <div class="loadRing"></div>
+    <div class="loadTitle" id="loadTitle">处理中...</div>
+    <div class="loadSub" id="loadSub">请稍候</div>
+    <div class="prog" id="loadProgWrap" style="display:none;margin-top:10px"><div id="loadProgBar"></div></div>
+  </div>
+</div>
+
+<div id="authOverlay">
+  <div class="authBox">
+    <h2 style="margin:0 0 6px;font-size:18px">JimuOBD 管理后台解锁</h2>
+    <div class="mut" id="pingInfo" style="margin-bottom:14px">连接设备中...</div>
+    <label class="fld"><span id="pinLabel">管理密码 / BLE PIN（与 Wi-Fi 热点密码独立）</span>
+      <input id="pinInput" type="password" placeholder="输入后台管理密码" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
+    </label>
+    <button class="pri" style="width:100%;margin-top:6px" id="btnLogin" onclick="doLogin(false,this)">进入管理后台</button>
+    <div id="authErr" style="color:#f87171;font-size:12px;margin-top:8px"></div>
+  </div>
+</div>
+
+<header>
+  <div class="top">
+    <div class="brand">
+      <span>JimuOBD</span>
+      <span class="pill pri" id="hVer">v-</span>
+      <span class="pill" id="hSlot">slot</span>
+      <span class="pill ok" id="hCanMode">LISTEN_ONLY</span>
+    </div>
+    <div class="row">
+      <span class="pill" id="hWifiTtl">Wi-Fi --</span>
+      <button class="sm" onclick="wifiAct({extend:true})">续时</button>
+      <button class="sm err" onclick="confirmWifiOff()">关 Wi-Fi</button>
+    </div>
+  </div>
+  <nav id="tabs">
+    <button class="tab active" data-t="dash">总览</button>
+    <button class="tab" data-t="sniff">抓包与差分</button>
+    <button class="tab" data-t="files">数据拉取</button>
+    <button class="tab" data-t="tx">受控发帧</button>
+    <button class="tab" data-t="cfg">配置与规则</button>
+    <button class="tab" data-t="ota">OTA 与日志</button>
+  </nav>
+</header>
+
+<main>
+  <div id="rescueBanner" class="banner err" style="display:none">
+    <b>救援模式已激活</b>：检测到连续快速重启或按住 BOOT 键。CAN 已锁死只听，所有写功能已禁用，请在此页面直接 OTA 刷入稳定固件或一键回滚。
+  </div>
+  <div id="pendingBanner" class="banner warn" style="display:none">
+    <b>新固件待验证（防变砖保护中）</b>：系统稳定运行 15 秒后自动确认，或点击下方「确认本版稳定」。若异常可随时「回滚上一版」。
+  </div>
+
+  <!-- 1. 总览 -->
+  <section id="sec-dash" class="sec active">
+    <div class="card">
+      <h3>实时运行状态 <span class="mut" id="dUptime">--</span></h3>
+      <div class="grid">
+        <div class="kpi"><div class="l">CAN RX 总帧</div><div class="v" id="kRx">0</div></div>
+        <div class="kpi"><div class="l">实时帧率</div><div class="v" id="kRate">0 fps</div></div>
+        <div class="kpi"><div class="l">发现 CAN ID</div><div class="v" id="kIds">0</div></div>
+        <div class="kpi"><div class="l">CAN TX 总帧</div><div class="v" id="kTx">0</div></div>
+        <div class="kpi"><div class="l">PSRAM 黑匣子</div><div class="v" id="kRing">0</div></div>
+        <div class="kpi"><div class="l">LittleFS 存储</div><div class="v" id="kFs">--</div></div>
+        <div class="kpi"><div class="l">BLE 状态 / RSSI</div><div class="v" id="kBle">--</div></div>
+        <div class="kpi"><div class="l">总线错误 TEC/REC</div><div class="v" id="kErr">0/0</div></div>
+      </div>
+      <div class="mut" style="margin-top:8px" id="dSysMeta">--</div>
+    </div>
+
+    <div class="card">
+      <h3>OBD-II 遥测快照（dimcast 补齐源）</h3>
+      <div class="grid">
+        <div class="kpi"><div class="l">转速 RPM</div><div class="v" id="tRpm">--</div></div>
+        <div class="kpi"><div class="l">车速 km/h</div><div class="v" id="tSpd">--</div></div>
+        <div class="kpi"><div class="l">水温 °C</div><div class="v" id="tCool">--</div></div>
+        <div class="kpi"><div class="l">节气门 %</div><div class="v" id="tThr">--</div></div>
+        <div class="kpi"><div class="l">机油温 °C</div><div class="v" id="tOil">--</div></div>
+        <div class="kpi"><div class="l">模块电压 V</div><div class="v" id="tVolt">--</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>实时功能开关（全部默认关闭，按需开启）</h3>
+      <div class="sw"><div><b>BLE CAN 侦测流</b><div class="mut">通过蓝牙 Notify 实时推送过滤后的 CAN 报文</div></div><input type="checkbox" id="fSniff" onchange="toggleFeat('bleCanSniff',this.checked)"></div>
+      <div class="sw"><div><b>BLE RSSI / 周边侦测</b><div class="mut">Phase 1/2 靠近/远离 RSSI 采样（默认关）</div></div><input type="checkbox" id="fRssi" onchange="toggleFeat('bleRssiDetect',this.checked)"></div>
+      <div class="sw"><div><b>BLE dimcast 遥测推送</b><div class="mut">以最高 5Hz 向蓝牙客户端推送标准遥测 JSON</div></div><input type="checkbox" id="fTele" onchange="toggleFeat('bleTelemetry',this.checked)"></div>
+      <div class="sw"><div><b>OBD-II Mode 01 周期探测</b><div class="mut">需先解锁下方 CAN 写锁才会真正发包</div></div><input type="checkbox" id="fPoll" onchange="toggleFeat('obdPollEnabled',this.checked)"></div>
+      <div class="sw"><div><b style="color:#fbbf24">允许 CAN 写入（配置级总开关）</b><div class="mut">默认关闭；仅打开此项后才允许解锁会话写锁</div></div><input type="checkbox" id="fWrCfg" onchange="toggleFeat('canWriteAllowedConfig',this.checked)"></div>
+      <div class="sw"><div><b style="color:#f87171">🔓 解锁本次 CAN 写锁（切 NORMAL）</b><div class="mut" id="wrLockHint">断电自动重锁；无操作超时自动切回只听</div></div><input type="checkbox" id="fWrLock" onchange="toggleWriteLock(this.checked)"></div>
+    </div>
+  </section>
+
+  <!-- 2. 抓包与差分 -->
+  <section id="sec-sniff" class="sec">
+    <div class="card">
+      <h3>抓包控制与黑匣子回溯</h3>
+      <div class="row" style="margin-bottom:8px">
+        <input id="capTag" placeholder="录制标签 (如 lock_test)" style="flex:1;min-width:130px" value="phase0">
+        <button class="ok" id="btnCapStart" onclick="capStart(this)">开始录制</button>
+        <button class="err" id="btnCapStop" onclick="capStop(this)" disabled>停止录制</button>
+        <button class="pri" id="btnCapBb" onclick="capBlackbox(this)">回溯存最近 60 秒</button>
+      </div>
+      <div class="mut" id="capStatus">未录制（4MB PSRAM 黑匣子始终在后台滚动缓存）</div>
+      <div class="row" style="margin-top:10px">
+        <button class="sm" onclick="addMark('锁车',this)">+ 锁车</button>
+        <button class="sm" onclick="addMark('开锁',this)">+ 开锁</button>
+        <button class="sm" onclick="addMark('升窗',this)">+ 升窗</button>
+        <button class="sm" onclick="addMark('降窗',this)">+ 降窗</button>
+        <button class="sm" onclick="addMark('点火',this)">+ 点火</button>
+        <button class="sm" onclick="addMark('切档',this)">+ 切档</button>
+        <input id="customMark" placeholder="自定义标签" style="width:110px" onkeydown="if(event.key==='Enter')addMark(this.value,qs('#btnCustomMark'))">
+        <button class="sm pri" id="btnCustomMark" onclick="addMark(qs('#customMark').value,this)">打标</button>
+      </div>
+      <div class="chips" id="markerChips"></div>
+    </div>
+
+    <div class="card">
+      <h3>
+        <span>实时报文视图</span>
+        <span class="row">
+          <button class="sm pri" id="btnViewDelta" onclick="setSniffView('delta')">Delta 差分</button>
+          <button class="sm" id="btnViewStream" onclick="setSniffView('stream')">原始流</button>
+          <button class="sm" onclick="resetDelta()">清空基准</button>
+        </span>
+      </h3>
+      <div class="row" style="margin-bottom:8px" id="deltaFilterRow">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="onlyHot" style="width:auto"> 只看 3 秒内刚跳变的 ID</label>
+        <input id="idSearch" placeholder="按 ID 筛选 (如 123)" style="width:140px">
+      </div>
+      <div class="scroll" id="deltaWrap">
+        <table><thead><tr><th>ID</th><th>周期</th><th>次数</th><th>数据（高亮=刚跳变字节）</th></tr></thead><tbody id="deltaBody"></tbody></table>
+      </div>
+      <div class="scroll" id="streamWrap" style="display:none">
+        <table><thead><tr><th>时间ms</th><th>方向</th><th>ID</th><th>DLC</th><th>数据</th></tr></thead><tbody id="streamBody"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 数据拉取 -->
+  <section id="sec-files" class="sec">
+    <div class="card">
+      <h3>LittleFS 抓包文件与审计日志（原生 SavvyCAN CSV）
+        <span class="row">
+          <button class="sm" onclick="loadFiles()">刷新</button>
+          <button class="sm err" onclick="delAllCaptures()">清空抓包</button>
+        </span>
+      </h3>
+      <div class="mut" id="fsInfo" style="margin-bottom:8px">--</div>
+      <div class="scroll">
+        <table><thead><tr><th>文件名</th><th>大小</th><th>操作</th></tr></thead><tbody id="fileBody"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 受控发帧 -->
+  <section id="sec-tx" class="sec">
+    <div id="txLockWarn" class="banner warn">当前处于 <b>只听安全态 (LISTEN_ONLY)</b>。如需发送测试帧，请先在「总览」打开配置总开关并解锁会话写锁。</div>
+    <div class="card">
+      <h3>标准 OBD-II Mode 01 探测（0x7DF → 0x7E8）</h3>
+      <div class="row">
+        <button class="pri" onclick="obdProbe(-1)">一键全量探测</button>
+        <button class="sm" onclick="obdProbe(0x0C)">转速 0x0C</button>
+        <button class="sm" onclick="obdProbe(0x0D)">车速 0x0D</button>
+        <button class="sm" onclick="obdProbe(0x05)">水温 0x05</button>
+        <button class="sm" onclick="obdProbe(0x11)">节气门 0x11</button>
+        <button class="sm" onclick="obdProbe(0x5C)">机油温 0x5C</button>
+        <button class="sm" onclick="obdProbe(0x42)">电压 0x42</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>受控单帧 CAN 发送（全程记入 /tx_audit.log）</h3>
+      <div class="row" style="margin-bottom:8px">
+        <label class="fld" style="flex:1;min-width:110px"><span>CAN ID (Hex)</span><input id="txId" value="7DF"></label>
+        <label class="fld" style="flex:2;min-width:180px"><span>Data (Hex, 0-8 字节)</span><input id="txData" value="02 01 0C 00 00 00 00 00"></label>
+      </div>
+      <div class="row sp">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="txExt" style="width:auto"> 29-bit 扩展帧</label>
+        <button class="warn" onclick="sendCustomTx()">发送单帧</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 配置与规则 -->
+  <section id="sec-cfg" class="sec">
+    <div class="card">
+      <h3>设备配置与独立双密码（NVS 持久化）</h3>
+      <div class="mut" id="macCredHint" style="margin-bottom:10px">按 MAC 默认：热点 WPA2 密码与后台管理密码完全独立，均可随时修改或按 MAC 重置。</div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(195px,1fr))">
+        <label class="fld"><span>AP 热点名称</span><input id="cApSsid"></label>
+        <label class="fld"><span>Wi-Fi 热点 WPA2 密码 (连热点用, ≥8位)</span><input id="cApPass" type="password" placeholder="留空不改（默认 jimu+MAC尾号）"></label>
+        <label class="fld"><span>后台 &amp; BLE 管理密码 (与热点密码独立)</span><input id="cNewPin" type="password" placeholder="留空不改（默认 obd+MAC尾号）"></label>
+        <label class="fld"><span>STA Wi-Fi 名称 (手机热点/家用)</span><input id="cStaSsid" placeholder="如 iPhone 热点名"></label>
+        <label class="fld"><span>STA Wi-Fi 密码 (留空不改)</span><input id="cStaPass" type="password" placeholder="保持原密码"></label>
+        <label class="fld"><span>阿里云 OSS OTA 清单地址</span><input id="cOtaUrl" placeholder="https://jimu.uestcit.com/api/ota/obd/latest.json"></label>
+        <label class="fld"><span>CAN 波特率</span>
+          <select id="cBps"><option value="500000">500 kbps (领克标准)</option><option value="250000">250 kbps</option><option value="125000">125 kbps</option><option value="1000000">1000 kbps</option></select>
+        </label>
+        <label class="fld"><span>Wi-Fi 无操作自动关 (秒)</span><input id="cWifiTtl" type="number" min="60" max="7200"></label>
+        <label class="fld"><span>写锁自动重锁 (秒)</span><input id="cWrTtl" type="number" min="30" max="3600"></label>
+        <label class="fld"><span>TX 限速 (帧/秒)</span><input id="cTxRps" type="number" min="1" max="200"></label>
+        <label class="fld"><span>熄火静默深睡秒数 (0=关闭)</span><input id="cSleep" type="number" min="0" max="3600"></label>
+        <label class="fld"><span>RGB LED 引脚 (-1禁用 / 48 / 38)</span><input id="cRgbPin" type="number" min="-1" max="48"></label>
+        <label class="fld"><span>RGB 亮度 (0-255)</span><input id="cRgbBri" type="number" min="0" max="255"></label>
+        <label class="fld"><span>CAN RS 待机脚 (-1=常拉低 / 6)</span><input id="cRsPin" type="number" min="-1" max="48"></label>
+      </div>
+      <div class="sw" style="margin-top:4px">
+        <div><b>Captive Portal 连热点自动弹窗</b><div class="mut">默认关闭（推荐）：连上加密热点后不弹系统伪登录窗，直接用浏览器开 http://192.168.4.1</div></div>
+        <input type="checkbox" id="cCaptive">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="pri" onclick="saveConfig(this)">保存配置到 NVS</button>
+        <button class="sm" onclick="resetCredByMac('ap',this)">按 MAC 重置热点密码</button>
+        <button class="sm" onclick="resetCredByMac('pin',this)">按 MAC 重置管理密码</button>
+        <button class="sm warn" id="btnReloadAp" onclick="wifiAct({reloadAp:true},this)" style="display:none">立即重载热点生效</button>
+        <button class="sm" onclick="wifiAct({mode:'APSTA'},this)">切 AP+STA 双模</button>
+        <button class="sm" onclick="wifiAct({mode:'STA'},this)">仅切 STA 连热点</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>JSON 热加载规则（/rules.json · 0 编译 0 重启生效）
+        <button class="sm pri" onclick="saveRules(this)">热加载保存</button>
+      </h3>
+      <div class="mut" style="margin-bottom:6px">filterMode: 0=全部接收, 1=仅接收 filterIds 白名单, 2=屏蔽 filterIds 黑名单；可随时改 OBD 探测 PID 列表与发帧黑白名单。</div>
+      <textarea id="rulesText"></textarea>
+    </div>
+  </section>
+
+  <!-- 6. OTA 与日志 -->
+  <section id="sec-ota" class="sec">
+    <div class="card">
+      <h3>防变砖三槽控制 &amp; 恢复出厂（app0 / app1 / 只读 factory 黄金分区）</h3>
+      <div class="mut" id="otaSlotInfo" style="margin-bottom:10px">--</div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="ok" id="btnConfirmOta" onclick="confirmOta(this)">确认本版稳定</button>
+        <button class="warn" id="btnRollback" onclick="rollbackOta(this)">回滚上一版 OTA</button>
+        <button onclick="abortOta(this)">中止卡住的 OTA</button>
+        <button class="err" onclick="rebootDev(this)">重启设备</button>
+      </div>
+      <div class="row">
+        <button class="warn" id="btnFactoryFw" onclick="restoreFactory(false,this)">还原初始出厂固件 (Factory)</button>
+        <button class="err" id="btnFactoryAll" onclick="restoreFactory(true,this)">还原出厂固件 + 默认配置</button>
+        <button onclick="resetConfigOnly(this)">仅恢复默认配置 (按 MAC 密码)</button>
+      </div>
+      <div class="mut" style="margin-top:8px">物理逃生：拔插 OBD <b>3次</b>=进临时救援热点；拔插 <b>5次</b> 或长按 <b>BOOT键10秒</b>=强切回只读 factory 初始固件并恢复按 MAC 默认凭据（保留抓包文件）。</div>
+    </div>
+
+    <div class="card">
+      <h3>方式 1：本地上传 .jota / .bin 无线升级（自动识别压缩包 + SHA-256）</h3>
+      <input type="file" id="otaFile" style="margin-bottom:8px">
+      <div class="row">
+        <button class="pri" onclick="startFileOta()">开始上传刷写</button>
+        <span class="mut" id="otaFileMsg">支持 .jota（约 940KB，提速 35%）或原始 .bin</span>
+      </div>
+      <div class="prog"><div id="otaBar"></div></div>
+    </div>
+
+    <div class="card">
+      <h3>方式 2：阿里云 OSS 云端检版 &amp; 远程拉取升级（需 STA 已连手机热点/家用 Wi-Fi）</h3>
+      <label class="fld"><span>OTA 清单或预签名直链（默认对齐项目阿里云 OSS 规范）</span><input id="urlOtaInput" placeholder="https://jimu.uestcit.com/api/ota/obd/latest.json"></label>
+      <label class="fld"><span>可选 SHA-256（清单或 .jota 已内含则留空）</span><input id="urlOtaSha" placeholder="64 位十六进制 SHA-256"></label>
+      <div class="row">
+        <button class="ok" onclick="checkCloudOta(this)">检查云端新版本</button>
+        <button class="pri" onclick="startUrlOta()">远程拉取并刷机</button>
+        <span class="mut" id="urlOtaMsg">--</span>
+      </div>
+      <div class="cloudBox" id="cloudBox">
+        <div class="row sp" style="margin-bottom:6px">
+          <b id="cloudVerTitle">--</b>
+          <span class="pill" id="cloudBadge">--</span>
+        </div>
+        <div class="mut" id="cloudMeta" style="margin-bottom:6px">--</div>
+        <div style="font-size:12px;line-height:1.5;white-space:pre-wrap;margin-bottom:8px" id="cloudNotes"></div>
+        <button class="pri sm" id="btnCloudInstall" onclick="installCheckedCloudOta()">一键拉取此版本升级</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>系统实时日志 & CoreDump（免插串口排错）
+        <span class="row">
+          <button class="sm" onclick="loadLogs(false)">刷新</button>
+          <button class="sm" onclick="loadLogs(true)">清空</button>
+        </span>
+      </h3>
+      <pre id="logPre">加载中...</pre>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const qs=s=>document.querySelector(s), qsa=s=>[...document.querySelectorAll(s)];
+let PIN=localStorage.getItem('jimu_pin')||'';
+let activeTab='dash', sniffView='delta', lastSeq=0;
+let pollTimer=null, pollInFlight=false, otaPoll=null, otaBusy=false, actionBusy=0;
+let deviceMacSuffix='', lastCloudCheck=null;
+
+function toast(msg){const t=qs('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._tm);t._tm=setTimeout(()=>t.style.display='none',2800);}
+function fmtBytes(b){if(b>=1048576)return(b/1048576).toFixed(2)+' MB';if(b>=1024)return(b/1024).toFixed(1)+' KB';return b+' B';}
+function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function showLoading(title,sub='请稍候',pct=null){
+  qs('#loadTitle').textContent=title||'处理中...';
+  qs('#loadSub').textContent=sub||'';
+  if(pct===null){qs('#loadProgWrap').style.display='none';}
+  else{qs('#loadProgWrap').style.display='block';qs('#loadProgBar').style.width=Math.max(0,Math.min(100,pct))+'%';}
+  qs('#loadingModal').style.display='flex';
+}
+function hideLoading(){qs('#loadingModal').style.display='none';}
+
+async function runAction(btn,opts,fn){
+  const {modal=false,title='处理中...',sub='请稍候'}=opts||{};
+  if(btn&&btn.dataset.busy==='1')return;
+  actionBusy++;
+  const prevDisabled=btn?btn.disabled:false;
+  if(btn){btn.dataset.busy='1';btn.classList.add('spinning');btn.disabled=true;}
+  if(modal)showLoading(title,sub);
+  try{return await fn();}
+  finally{
+    actionBusy=Math.max(0,actionBusy-1);
+    if(modal)hideLoading();
+    if(btn){btn.dataset.busy='0';btn.classList.remove('spinning');if(!btn.dataset.keepDisabled)btn.disabled=prevDisabled;delete btn.dataset.keepDisabled;}
+  }
+}
+
+// Compact pure-JS SHA-256 (works over plain HTTP on 192.168.4.1 where crypto.subtle is unavailable)
+function sha256Bytes(u8){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const len=u8.length, bitLen=len*8, padLen=((len+9+63)&~63);
+  const buf=new Uint8Array(padLen); buf.set(u8); buf[len]=0x80;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(padLen-8,Math.floor(bitLen/4294967296),false); dv.setUint32(padLen-4,bitLen>>>0,false);
+  const W=new Uint32Array(64);
+  const r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let i=0;i<padLen;i+=64){
+    for(let t=0;t<16;t++)W[t]=dv.getUint32(i+t*4,false);
+    for(let t=16;t<64;t++){const s0=r(W[t-15],7)^r(W[t-15],18)^(W[t-15]>>>3),s1=r(W[t-2],17)^r(W[t-2],19)^(W[t-2]>>>10);W[t]=(W[t-16]+s0+W[t-7]+s1)>>>0;}
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){
+      const S1=r(e,6)^r(e,11)^r(e,25), ch=(e&f)^(~e&g), t1=(h+S1+ch+K[t]+W[t])>>>0;
+      const S0=r(a,2)^r(a,13)^r(a,22), maj=(a&b)^(a&c)^(b&c), t2=(S0+maj)>>>0;
+      h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+    }
+    H=[(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0];
+  }
+  return H.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+
+async function api(path,opt={}){
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  const tm=ctrl?setTimeout(()=>ctrl.abort(),opt.timeoutMs||10000):null;
+  opt.headers=Object.assign({'X-Pin':PIN},opt.headers||{});
+  if(opt.json!==undefined){opt.method=opt.method||'POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.json);}
+  if(ctrl)opt.signal=ctrl.signal;
+  try{
+    const res=await fetch(path,opt);
+    if(res.status===401){qs('#authOverlay').style.display='flex';throw new Error('管理密码校验失败');}
+    const ct=res.headers.get('content-type')||'';
+    const data=ct.includes('json')?await res.json():await res.text();
+    if(!res.ok)throw new Error((data&&data.error)||('HTTP '+res.status));
+    return data;
+  }catch(e){
+    if(e&&e.name==='AbortError')throw new Error('请求超时，请重试');
+    throw e;
+  }finally{if(tm)clearTimeout(tm);}
+}
+
+async function initPing(){
+  try{
+    const p=await fetch('/api/ping').then(r=>r.json());
+    deviceMacSuffix=p.macSuffix||'';
+    const hint=deviceMacSuffix?` · 默认管理密码: obd${deviceMacSuffix}`:'';
+    qs('#pingInfo').textContent=`${p.device} · v${p.version}${p.rescue?' [救援模式]':''}${hint}`;
+    if(deviceMacSuffix)qs('#pinLabel').textContent=`管理密码 / BLE PIN（初始 obd${deviceMacSuffix}，与 Wi-Fi 热点密码独立）`;
+  }catch(e){qs('#pingInfo').textContent='无法连接设备';}
+  if(PIN){qs('#pinInput').value=PIN;doLogin(true);}
+}
+
+async function doLogin(silent,btn){
+  const v=qs('#pinInput').value.trim();
+  if(!v)return;
+  await runAction(silent?null:btn,{modal:false},async()=>{
+    try{
+      const r=await fetch('/api/auth/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:v})}).then(x=>x.json());
+      if(!r.ok)throw new Error(r.error||'管理密码错误');
+      PIN=v; localStorage.setItem('jimu_pin',PIN);
+      qs('#authOverlay').style.display='none';
+      qs('#authErr').textContent='';
+      startLoops(); loadConfig(); loadRules(); loadFiles(); loadMarkers();
+    }catch(e){if(!silent)qs('#authErr').textContent=e.message;}
+  });
+}
+
+qsa('.tab').forEach(b=>b.onclick=()=>{
+  qsa('.tab').forEach(x=>x.classList.remove('active'));
+  qsa('.sec').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); activeTab=b.dataset.t;
+  qs('#sec-'+activeTab).classList.add('active');
+  if(activeTab==='sniff'){loadMarkers();refreshSniff();}
+  if(activeTab==='files')loadFiles();
+  if(activeTab==='cfg'){loadConfig();loadRules();}
+  if(activeTab==='ota')loadLogs(false);
+});
+
+function renderMarkers(list){
+  const el=qs('#markerChips'); if(!el)return;
+  const arr=(list||[]).slice(-8).reverse();
+  el.innerHTML=arr.map(m=>`<span class="chip">🏷 ${escHtml(m.label)} <span class="mut">${(m.tsMs/1000).toFixed(1)}s</span></span>`).join('');
+}
+async function loadMarkers(){try{const r=await api('/api/capture/markers');renderMarkers(r.markers);}catch(e){}}
+
+function applyCapUi(capturing,file,frames,ringUsed){
+  qs('#btnCapStart').disabled=!!capturing;
+  qs('#btnCapStop').disabled=!capturing;
+  qs('#capStatus').textContent=capturing
+    ? `🔴 录制中: ${file||''} (${frames||0} 帧)`
+    : `未录制（PSRAM 黑匣子已缓存 ${ringUsed!==undefined?ringUsed:'--'} 帧，随时可回溯保存）`;
+}
+
+async function refreshStatus(){
+  try{
+    const s=await api('/api/status');
+    qs('#hVer').textContent='v'+s.version;
+    qs('#hSlot').textContent=s.ota.runningSlot;
+    const cm=qs('#hCanMode');
+    cm.textContent=s.can.mode;
+    cm.className='pill '+(s.can.mode==='NORMAL'?'warn':'ok');
+    qs('#hWifiTtl').textContent=`${s.wifi.mode} ${s.wifi.apAuthMode||''} ${s.wifi.ip} (${s.wifi.ttl}s)`;
+    qs('#rescueBanner').style.display=s.rescueMode?'block':'none';
+    qs('#pendingBanner').style.display=s.ota.pendingVerify?'block':'none';
+
+    qs('#dUptime').textContent=`运行 ${s.uptimeSec}s · 复位:${s.resetReason}`;
+    qs('#kRx').textContent=s.can.rxTotal;
+    qs('#kRate').textContent=s.can.rxRate+' fps';
+    qs('#kIds').textContent=s.can.uniqueIds;
+    qs('#kTx').textContent=s.can.txTotal;
+    qs('#kRing').textContent=`${s.can.ringUsed}/${s.can.ringCap}`;
+    qs('#kFs').textContent=`${fmtBytes(s.fsUsed)}/${fmtBytes(s.fsTotal)}`;
+    qs('#kBle').textContent=s.ble.connected?`已连 ${s.ble.rssi}dBm`:'广播中';
+    qs('#kErr').textContent=`${s.can.tec}/${s.can.rec}`;
+    qs('#dSysMeta').textContent=`Heap:${fmtBytes(s.heapFree)} · PSRAM:${fmtBytes(s.psramFree)}/${fmtBytes(s.psramTotal)} · CoreDump:${s.coredump} · Build:${s.build}`;
+
+    const t=s.telemetry;
+    qs('#tRpm').textContent=t.rpm!==null?t.rpm:'--';
+    qs('#tSpd').textContent=t.speed!==null?t.speed:'--';
+    qs('#tCool').textContent=t.coolant!==null?t.coolant:'--';
+    qs('#tThr').textContent=t.throttle!==null?t.throttle:'--';
+    qs('#tOil').textContent=t.oilTemp!==null?t.oilTemp:'--';
+    qs('#tVolt').textContent=t.voltage!==null?t.voltage:'--';
+
+    qs('#fSniff').checked=s.features.bleCanSniff;
+    qs('#fRssi').checked=s.features.bleRssiDetect;
+    qs('#fTele').checked=s.features.bleTelemetry;
+    qs('#fPoll').checked=s.features.obdPollEnabled;
+    qs('#fWrCfg').checked=s.features.canWriteAllowedConfig;
+    qs('#fWrLock').checked=s.features.canWriteUnlocked;
+    qs('#wrLockHint').textContent=s.features.canWriteUnlocked
+      ? `⚠️ 已解锁 NORMAL 模式，剩余 ${s.features.writeUnlockRemSec}s 自动重锁`
+      : '断电自动重锁；无操作超时自动切回只听';
+    qs('#txLockWarn').style.display=s.features.canWriteUnlocked?'none':'block';
+
+    applyCapUi(s.can.capturing,s.can.captureFile,s.can.captureFrames,s.can.ringUsed);
+
+    qs('#otaSlotInfo').textContent=`当前运行槽: ${s.ota.runningSlot}${s.ota.runningFactory?' (黄金出厂槽)':''} · v${s.version} (vc=${s.versionCode||0}) · 待验证: ${s.ota.pendingVerify?'是':'否'} · 可回滚OTA: ${s.ota.canRollback?'是':'否'} · 黄金出厂槽: ${s.ota.hasFactory?'就绪(只读)':'未就绪'}`;
+    qs('#btnRollback').disabled=!s.ota.canRollback;
+    qs('#btnFactoryFw').disabled=!s.ota.hasFactory;
+    qs('#btnFactoryAll').disabled=!s.ota.hasFactory;
+  }catch(e){}
+}
+
+async function refreshSniff(){
+  if(activeTab!=='sniff')return;
+  try{
+    if(sniffView==='delta'){
+      const d=await api('/api/can/delta');
+      const onlyHot=qs('#onlyHot').checked;
+      const q=qs('#idSearch').value.trim().toUpperCase();
+      const rows=(d.items||[]).filter(x=>(!onlyHot||x.hot>0)&&(!q||x.id.includes(q))).sort((a,b)=>b.hot-a.hot||a.id.localeCompare(b.id));
+      qs('#deltaBody').innerHTML=rows.map(x=>{
+        const bs=x.data?x.data.split(' ').map((v,i)=>`<span class="b${(x.hot&(1<<i))?' hot':''}">${v}</span>`).join(''):'';
+        return `<tr><td><b>0x${x.id}</b></td><td>${x.ms}ms</td><td>${x.cnt}</td><td>${bs}</td></tr>`;
+      }).join('')||'<tr><td colspan="4" class="mut">暂无匹配报文</td></tr>';
+    }else{
+      const r=await api('/api/can/frames?since='+lastSeq);
+      if(r.latestSeq)lastSeq=r.latestSeq;
+      if(r.frames&&r.frames.length){
+        const tb=qs('#streamBody');
+        const html=r.frames.reverse().map(f=>`<tr><td>${f.ts}</td><td>${f.dir}</td><td><b>0x${f.id}</b></td><td>${f.dlc}</td><td>${f.data}</td></tr>`).join('');
+        tb.innerHTML=html+tb.innerHTML;
+        while(tb.rows.length>120)tb.deleteRow(tb.rows.length-1);
+      }
+    }
+  }catch(e){}
+}
+
+// Serialized non-overlapping polling loop (never contends with user POST clicks!)
+function stopLoops(){clearTimeout(pollTimer);pollTimer=null;}
+function startLoops(){
+  stopLoops();
+  const step=async()=>{
+    if(otaBusy){pollTimer=null;return;}
+    if(!pollInFlight && actionBusy===0 && !document.hidden){
+      pollInFlight=true;
+      try{
+        await refreshStatus();
+        if(activeTab==='sniff' && actionBusy===0 && !otaBusy) await refreshSniff();
+      }finally{pollInFlight=false;}
+    }
+    if(!otaBusy) pollTimer=setTimeout(step,1000);
+  };
+  step();
+}
+
+async function toggleFeat(k,v){
+  await runAction(null,{modal:false},async()=>{
+    try{await api('/api/features',{json:{[k]:v}});toast('已更新 '+k);await refreshStatus();}
+    catch(e){toast('失败: '+e.message);await refreshStatus();}
+  });
+}
+async function toggleWriteLock(v){
+  if(v && !confirm('确认解锁 CAN 写权限并切换到 NORMAL 模式？\n请确保车辆处于安全环境！')){qs('#fWrLock').checked=false;return;}
+  toggleFeat('writeGate',v);
+}
+
+function setSniffView(v){
+  sniffView=v;
+  qs('#deltaWrap').style.display=v==='delta'?'block':'none';
+  qs('#deltaFilterRow').style.display=v==='delta'?'flex':'none';
+  qs('#streamWrap').style.display=v==='stream'?'block':'none';
+  qs('#btnViewDelta').className='sm'+(v==='delta'?' pri':'');
+  qs('#btnViewStream').className='sm'+(v==='stream'?' pri':'');
+  refreshSniff();
+}
+async function resetDelta(){await api('/api/can/delta?reset=1');toast('差分基准已清空');refreshSniff();}
+
+async function capStart(btn){
+  await runAction(btn,{modal:true,title:'正在开启录制...',sub:'创建 CSV 抓包文件'},async()=>{
+    try{
+      const r=await api('/api/capture/start',{json:{tag:qs('#capTag').value}});
+      if(btn)btn.dataset.keepDisabled='1';
+      applyCapUi(true,r.file,0);
+      toast('开始录制 '+r.file);
+    }catch(e){toast(e.message);}
+  });
+}
+async function capStop(btn){
+  await runAction(btn,{modal:true,title:'正在停止并落盘...',sub:'刷出尾部缓存帧并写入打标记录'},async()=>{
+    try{
+      const r=await api('/api/capture/stop',{json:{}});
+      if(btn)btn.dataset.keepDisabled='1';
+      applyCapUi(false,'',0);
+      toast(`已保存 ${r.file} (${r.frames}帧)`);
+    }catch(e){toast(e.message);}
+  });
+}
+async function capBlackbox(btn){
+  await runAction(btn,{modal:true,title:'正在导出最近 60 秒黑匣子...',sub:'后台分块写入，不阻塞 CAN 采集',},async()=>{
+    try{
+      const r=await api('/api/capture/blackbox',{json:{seconds:60,tag:qs('#capTag').value}});
+      if(!r.async){toast(`黑匣子已存 ${r.file} (${r.frames}帧)`);return;}
+      showLoading('正在导出最近 60 秒黑匣子...','准备快照中...',5);
+      for(let i=0;i<180;i++){
+        await new Promise(ok=>setTimeout(ok,350));
+        const st=await api('/api/capture/blackbox/status');
+        const j=st.job||{};
+        showLoading('正在导出最近 60 秒黑匣子...',`${j.file||''} · 已写入 ${j.frames||0} 帧 (${j.percent||0}%)`,j.percent||0);
+        if(!j.running && j.done){
+          if(j.ok) toast(`黑匣子已存 ${j.file} (${j.frames}帧)`);
+          else toast('导出失败: '+(j.error||'未知错误'));
+          return;
+        }
+      }
+      toast('后台仍在导出中，请稍后在数据拉取查看');
+    }catch(e){toast(e.message);}
+  });
+}
+async function addMark(l,btn){
+  const label=String(l||'').trim();
+  if(!label)return;
+  await runAction(btn,{modal:false},async()=>{
+    try{
+      const r=await api('/api/capture/marker',{json:{label}});
+      if(r.markers)renderMarkers(r.markers);
+      toast('已打标: '+label);
+    }catch(e){toast(e.message);}
+  });
+}
+
+async function loadFiles(){
+  try{
+    const r=await api('/api/files');
+    qs('#fsInfo').textContent=`已用 ${fmtBytes(r.fsUsed)} / 总计 ${fmtBytes(r.fsTotal)}`;
+    qs('#fileBody').innerHTML=(r.files||[]).sort((a,b)=>b.name.localeCompare(a.name)).map(f=>`<tr>
+      <td>${escHtml(f.name)}</td><td>${fmtBytes(f.size)}</td>
+      <td class="row"><a class="btn sm pri" href="/api/files/download?name=${encodeURIComponent(f.name)}&pin=${encodeURIComponent(PIN)}">下载</a>
+      ${f.name!=='/rules.json'?`<button class="sm err" data-n="${escHtml(f.name)}" onclick="delFile(this.dataset.n,this)">删</button>`:''}</td></tr>`).join('')||'<tr><td colspan="3" class="mut">暂无文件</td></tr>';
+  }catch(e){}
+}
+async function delFile(n,btn){
+  if(!confirm('删除 '+n+' ?'))return;
+  await runAction(btn,{modal:true,title:'正在删除文件...',sub:n},async()=>{
+    try{await api('/api/files/delete',{json:{name:n}});await loadFiles();toast('已删除 '+n);}
+    catch(e){toast(e.message);}
+  });
+}
+async function delAllCaptures(){
+  if(!confirm('清空所有抓包与黑匣子文件？'))return;
+  await runAction(null,{modal:true,title:'正在清空抓包文件...',sub:'请稍候'},async()=>{
+    try{const r=await api('/api/files/delete',{json:{allCaptures:true}});toast('已删除 '+r.removed+' 个文件');await loadFiles();}
+    catch(e){toast(e.message);}
+  });
+}
+
+async function obdProbe(pid){try{await api('/api/can/obd-probe',{json:pid>=0?{pid}:{}});toast('OBD 探测已发');setTimeout(refreshStatus,300);}catch(e){toast(e.message);}}
+async function sendCustomTx(){try{await api('/api/can/tx',{json:{id:qs('#txId').value,data:qs('#txData').value,ext:qs('#txExt').checked}});toast('帧已发送');}catch(e){toast(e.message);}}
+
+async function loadConfig(){
+  try{
+    const r=await api('/api/config'), c=r.config;
+    qs('#cApSsid').value=c.apSsid||''; qs('#cStaSsid').value=c.staSsid||'';
+    qs('#cOtaUrl').value=c.otaManifestUrl||''; qs('#urlOtaInput').value=c.otaManifestUrl||'';
+    qs('#cBps').value=c.canBitrate; qs('#cWifiTtl').value=c.wifiIdleTimeoutSec;
+    qs('#cWrTtl').value=c.writeLockTimeoutSec; qs('#cTxRps').value=c.txRateLimitPerSec;
+    qs('#cSleep').value=c.sleepSilenceSec; qs('#cRgbPin').value=c.rgbLedPin;
+    qs('#cRgbBri').value=c.rgbBrightness; qs('#cRsPin').value=c.canRsPin;
+    qs('#cCaptive').checked=!!c.captivePortalEnabled;
+    if(c.apPassDefault&&c.pinDefault){
+      qs('#macCredHint').textContent=`本机 MAC 尾号 ${c.macSuffix} · 默认热点 WPA2 密码: ${c.apPassDefault} · 默认后台/BLE 密码: ${c.pinDefault}（两套独立，可随时自定义修改）`;
+    }
+  }catch(e){}
+}
+async function saveConfig(btn){
+  const body={
+    apSsid:qs('#cApSsid').value.trim(), staSsid:qs('#cStaSsid').value.trim(),
+    otaManifestUrl:qs('#cOtaUrl').value.trim(), canBitrate:+qs('#cBps').value,
+    wifiIdleTimeoutSec:+qs('#cWifiTtl').value, writeLockTimeoutSec:+qs('#cWrTtl').value,
+    txRateLimitPerSec:+qs('#cTxRps').value, sleepSilenceSec:+qs('#cSleep').value,
+    rgbLedPin:+qs('#cRgbPin').value, rgbBrightness:+qs('#cRgbBri').value, canRsPin:+qs('#cRsPin').value,
+    captivePortalEnabled:qs('#cCaptive').checked
+  };
+  if(qs('#cApPass').value)body.apPass=qs('#cApPass').value;
+  if(qs('#cStaPass').value)body.staPass=qs('#cStaPass').value;
+  if(qs('#cNewPin').value)body.newPin=qs('#cNewPin').value;
+  await runAction(btn,{modal:true,title:'正在保存配置...',sub:'写入 NVS 持久化存储'},async()=>{
+    try{
+      const r=await api('/api/config',{json:body});
+      if(body.newPin){PIN=body.newPin;localStorage.setItem('jimu_pin',PIN);}
+      qs('#cApPass').value='';qs('#cStaPass').value='';qs('#cNewPin').value='';
+      if(r.needApReload){
+        qs('#btnReloadAp').style.display='inline-flex';
+        toast('配置已保存；热点改动点「立即重载热点」或下次开启生效');
+      }else{
+        toast('配置已保存到 NVS');
+      }
+      await loadConfig();
+    }catch(e){toast('保存失败: '+e.message);}
+  });
+}
+async function resetCredByMac(kind,btn){
+  const msg=kind==='ap'
+    ? '确认将 Wi-Fi 热点 WPA2 密码恢复为按 MAC 生成的默认密码？'
+    : '确认将后台与 BLE 管理密码恢复为按 MAC 生成的默认密码？';
+  if(!confirm(msg))return;
+  await runAction(btn,{modal:true,title:'正在按 MAC 重置密码...',sub:'写入 NVS'},async()=>{
+    try{
+      const r=await api('/api/config',{json:kind==='ap'?{resetApPassByMac:true}:{resetPinByMac:true}});
+      if(kind==='pin'&&r.config&&r.config.pinDefault){
+        PIN=r.config.pinDefault; localStorage.setItem('jimu_pin',PIN);
+        toast('管理密码已重置为 '+PIN);
+      }else if(kind==='ap'&&r.config&&r.config.apPassDefault){
+        qs('#btnReloadAp').style.display='inline-flex';
+        toast('热点密码已重置为 '+r.config.apPassDefault+'（点「立即重载热点」生效）');
+      }
+    }catch(e){toast('重置失败: '+e.message);}
+  });
+}
+
+async function loadRules(){try{qs('#rulesText').value=await api('/api/rules');}catch(e){}}
+async function saveRules(btn){
+  await runAction(btn,{modal:true,title:'正在热加载规则...',sub:'保存 /rules.json'},async()=>{
+    try{await api('/api/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:qs('#rulesText').value});toast('规则已热加载生效');}
+    catch(e){toast('规则格式错误: '+e.message);}
+  });
+}
+
+async function startFileOta(){
+  const f=qs('#otaFile').files[0]; if(!f){toast('请先选择 .jota 或 .bin 文件');return;}
+  const u8=new Uint8Array(await f.arrayBuffer());
+  let mode='raw', payload=u8, rawSize=u8.length, sha='';
+  if(u8.length>48 && u8[0]===0x4A && u8[1]===0x4F && u8[2]===0x54 && u8[3]===0x31){
+    const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
+    const flags=dv.getUint32(4,true); rawSize=dv.getUint32(8,true); const paySize=dv.getUint32(12,true);
+    if(48+paySize!==u8.length || rawSize<=0 || paySize<=0){toast('.jota 文件损坏');return;}
+    mode=(flags&1)?'zlib':'raw'; payload=u8.subarray(48);
+    sha=[...u8.subarray(16,48)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  }else if(u8.length>32 && u8[0]===0xE9){
+    qs('#otaFileMsg').textContent='计算 SHA-256...';
+    sha=sha256Bytes(u8);
+  }else{toast('无效固件（需 .jota 或 0xE9 开头的 .bin）');return;}
+
+  if(!confirm(`确认刷入 ${f.name} (${mode.toUpperCase()} ${fmtBytes(payload.length)} / 原始 ${fmtBytes(rawSize)})？升级期间请勿断电！`))return;
+  otaBusy=true; stopLoops();
+  qs('#otaFileMsg').textContent=`上传中 (${mode.toUpperCase()}, SHA ${sha.slice(0,10)}...)`;
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST',`/api/ota/upload?mode=${mode}&size=${payload.length}&rawSize=${rawSize}&sha256=${sha}&pin=${encodeURIComponent(PIN)}`);
+  xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);qs('#otaBar').style.width=p+'%';qs('#otaFileMsg').textContent=`上传写入 ${p}% (${fmtBytes(e.loaded)}/${fmtBytes(e.total)})`;}};
+  xhr.onload=()=>{
+    try{const r=JSON.parse(xhr.responseText);if(r.ok){qs('#otaBar').style.width='100%';qs('#otaFileMsg').textContent='✅ 校验通过，设备重启切换新槽...';toast('OTA 成功，重启中');}else{qs('#otaFileMsg').textContent='❌ '+r.error;otaBusy=false;startLoops();}}
+    catch(e){qs('#otaFileMsg').textContent='响应异常';otaBusy=false;startLoops();}
+  };
+  xhr.onerror=()=>{qs('#otaFileMsg').textContent='❌ 网络中断';otaBusy=false;startLoops();};
+  const fd=new FormData(); fd.append('firmware',new Blob([payload]),f.name); xhr.send(fd);
+}
+
+async function checkCloudOta(btn){
+  const url=qs('#urlOtaInput').value.trim();
+  if(!url){toast('请输入阿里云 OSS 清单地址');return;}
+  await runAction(btn,{modal:true,title:'正在检查云端新版本...',sub:'拉取阿里云 OSS / 清单元数据'},async()=>{
+    try{
+      await api('/api/ota/check',{json:{url}});
+      for(let i=0;i<40;i++){
+        await new Promise(ok=>setTimeout(ok,400));
+        const r=await api('/api/ota/check');
+        if(!r.checking && r.done){
+          if(!r.ok)throw new Error(r.error||'检查失败');
+          lastCloudCheck=r;
+          qs('#cloudBox').style.display='block';
+          qs('#cloudVerTitle').textContent=`云端版本 v${r.versionName||'?'} (vc=${r.versionCode||0})`;
+          const b=qs('#cloudBadge');
+          b.textContent=r.hasUpdate?'发现新版本':'已是最新';
+          b.className='pill '+(r.hasUpdate?'ok':'pri');
+          const szTxt=r.jotaSize?`.jota ${fmtBytes(r.jotaSize)}`:(r.size?fmtBytes(r.size):'--');
+          qs('#cloudMeta').textContent=`当前 v${r.currentVersion}(vc=${r.currentVersionCode}) · 体积 ${szTxt} · SHA ${String(r.sha256||'').slice(0,12)}... · ${r.buildDate||''}`;
+          qs('#cloudNotes').textContent=r.whatsNew||'（无更新说明）';
+          qs('#urlOtaMsg').textContent=r.hasUpdate?`发现新版本 v${r.versionName}`:'当前已是最新';
+          return;
+        }
+      }
+      throw new Error('云端检查超时');
+    }catch(e){qs('#urlOtaMsg').textContent='❌ '+e.message;toast(e.message);}
+  });
+}
+
+async function installCheckedCloudOta(){
+  if(!lastCloudCheck||!lastCloudCheck.downloadUrl){toast('请先检查云端版本');return;}
+  if(!confirm(`确认拉取云端 v${lastCloudCheck.versionName} 并自动刷机重启？`))return;
+  startUrlOta(lastCloudCheck.downloadUrl,lastCloudCheck.sha256||'');
+}
+
+async function startUrlOta(overrideUrl,overrideSha){
+  const url=(overrideUrl||qs('#urlOtaInput').value||'').trim();
+  const sha=(overrideSha!==undefined?overrideSha:qs('#urlOtaSha').value).trim();
+  if(!url){toast('请输入 URL');return;}
+  try{
+    await api('/api/ota/url',{json:{url,sha256:sha}});
+    qs('#urlOtaMsg').textContent='已触发远程下载...';
+    otaBusy=true; stopLoops(); clearInterval(otaPoll);
+    otaPoll=setInterval(async()=>{
+      try{
+        const st=await api('/api/ota/status');
+        qs('#urlOtaMsg').textContent=`${st.state} ${st.percent}% (${fmtBytes(st.receivedBytes)}/${fmtBytes(st.totalBytes)}) ${st.error||''}`;
+        qs('#otaBar').style.width=st.percent+'%';
+        if(st.state==='SUCCESS_REBOOTING'||st.state==='ERROR'||st.state==='IDLE'){clearInterval(otaPoll);if(st.state!=='SUCCESS_REBOOTING'){otaBusy=false;startLoops();}}
+      }catch(e){clearInterval(otaPoll);otaBusy=false;startLoops();}
+    },800);
+  }catch(e){qs('#urlOtaMsg').textContent='❌ '+e.message;}
+}
+
+async function abortOta(btn){await runAction(btn,{modal:false},async()=>{await api('/api/ota/abort',{json:{}});toast('已中止 OTA');otaBusy=false;startLoops();});}
+async function confirmOta(btn){await runAction(btn,{modal:false},async()=>{await api('/api/ota/confirm',{json:{}});toast('已确认当前固件稳定');await refreshStatus();});}
+async function rollbackOta(btn){if(!confirm('确认回滚到另一个 OTA 槽位的上一版固件并重启？'))return;await runAction(btn,{modal:true,title:'正在回滚上一版...',sub:'切换分区并重启'},async()=>{try{await api('/api/ota/rollback',{json:{}});toast('正在回滚重启...');}catch(e){toast(e.message);}});}
+async function restoreFactory(resetCfg,btn){
+  const msg=resetCfg
+    ? '确认切换到只读 factory 黄金初始固件，并恢复按 MAC 默认凭据与规则（抓包文件保留）？'
+    : '确认切换到只读 factory 黄金初始固件并重启进入救援热点（保留当前配置与抓包）？';
+  if(!confirm(msg))return;
+  await runAction(btn,{modal:true,title:'正在还原出厂固件...',sub:'切换只读 factory 槽并重启'},async()=>{
+    try{
+      await api('/api/ota/factory',{json:{resetConfig:resetCfg}});
+      if(resetCfg&&deviceMacSuffix){PIN='obd'+deviceMacSuffix;localStorage.setItem('jimu_pin',PIN);}
+      toast('正在切回出厂初始固件并重启...');
+    }catch(e){toast(e.message);}
+  });
+}
+async function resetConfigOnly(btn){
+  if(!confirm('确认恢复默认配置（按 MAC 重置热点与管理密码、清空规则、功能归 OFF；保留抓包文件）？'))return;
+  await runAction(btn,{modal:true,title:'正在恢复默认配置...',sub:'重置 NVS 与规则'},async()=>{
+    try{
+      const r=await api('/api/system/factory-reset',{json:{}});
+      if(r.config&&r.config.pinDefault){PIN=r.config.pinDefault;localStorage.setItem('jimu_pin',PIN);}
+      toast('已恢复默认配置 (管理密码='+PIN+')');
+      await loadConfig(); await loadRules(); await refreshStatus();
+    }catch(e){toast(e.message);}
+  });
+}
+async function rebootDev(btn){if(!confirm('确认重启设备？'))return;await runAction(btn,{modal:true,title:'正在重启设备...',sub:'请稍候'},async()=>{await api('/api/system/reboot',{json:{}});toast('重启中...');});}
+async function wifiAct(j,btn){
+  await runAction(btn,{modal:true,title:'正在执行 Wi-Fi 指令...',sub:j.reloadAp?'正在重载热点，请用新密码重连':'请稍候'},async()=>{
+    try{
+      await api('/api/wifi/control',{json:j});
+      if(j.reloadAp){qs('#btnReloadAp').style.display='none';toast('热点正在重载，请使用新密码重新连接');}
+      else{toast('Wi-Fi 指令已执行');await refreshStatus();}
+    }catch(e){toast(e.message);}
+  });
+}
+function confirmWifiOff(){if(confirm('立即关闭 Wi-Fi 回到低功耗纯蓝牙模式？'))wifiAct({mode:'OFF'});}
+async function loadLogs(clr){try{qs('#logPre').textContent=await api('/api/logs'+(clr?'?clear=1':''));}catch(e){}}
+
+initPing();
+</script>
+</body>
+</html>

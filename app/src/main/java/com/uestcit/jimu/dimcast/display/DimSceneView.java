@@ -89,11 +89,27 @@ public final class DimSceneView extends View {
     private long lastDrawMs;
     private boolean videoUnderlayActive;
 
+    // Overspeed curved edge red-glow renderer state (cached offscreen Gaussian halo, zero per-frame allocations)
+    private static final long OVERSPEED_ENTER_MS = 250L;
+    private static final long OVERSPEED_EXIT_MS = 300L;
+    private static final int OVERSPEED_HALO_SCALE = 4; // 480x180 ARGB_8888 (~345 KB) upscaled with bilinear filtering
+    private final Paint overspeedFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private Bitmap osHaloMildBitmap;
+    private Bitmap osHaloSevereBitmap;
+    private int osHaloW = -1, osHaloH = -1, osHaloWidthPct = -1;
+    private String osHaloColorStyle = "";
+    private String osHaloEdgeScope = "";
+    private int osLastLevel;
+    private boolean osLastNightSim;
+    private long osEnterElapsedMs;
+    private long osExitElapsedMs;
+
     public DimSceneView(Context context) {
         super(context);
         strokePaint.setStyle(Paint.Style.STROKE);
         strokePaint.setStrokeCap(Paint.Cap.ROUND);
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
+        overspeedFillPaint.setStyle(Paint.Style.FILL);
         loadGeometry(context);
     }
 
@@ -129,7 +145,11 @@ public final class DimSceneView extends View {
     }
 
     public void setRenderState(DimMode mode, int winX, int winY, DimDataSnapshot snap, Bitmap cover) {
-        if (this.effectiveMode == mode
+        boolean overspeedAnimating = (snap != null && snap.overspeedAlertLevel > 0)
+                || osExitElapsedMs > 0L
+                || osLastLevel > 0;
+        if (!overspeedAnimating
+                && this.effectiveMode == mode
                 && this.windowOffsetX == winX
                 && this.windowOffsetY == winY
                 && this.snapshot == snap
@@ -146,6 +166,13 @@ public final class DimSceneView extends View {
 
     public void releaseBitmaps() {
         recycleBitmaps();
+    }
+
+    public void resetOverspeedAnimation() {
+        osLastLevel = 0;
+        osLastNightSim = false;
+        osEnterElapsedMs = 0L;
+        osExitElapsedMs = 0L;
     }
 
     public void setVideoUnderlayActive(boolean active) {
@@ -167,12 +194,43 @@ public final class DimSceneView extends View {
         }
         cachedBlurBitmap = null;
         lastBlurSource = null;
+        recycleOverspeedHalos();
+    }
+
+    private void recycleOverspeedHalos() {
+        if (osHaloMildBitmap != null && !osHaloMildBitmap.isRecycled()) {
+            osHaloMildBitmap.recycle();
+        }
+        if (osHaloSevereBitmap != null && !osHaloSevereBitmap.isRecycled()) {
+            osHaloSevereBitmap.recycle();
+        }
+        osHaloMildBitmap = null;
+        osHaloSevereBitmap = null;
+        osHaloW = -1;
+        osHaloH = -1;
+        osHaloWidthPct = -1;
+        osHaloColorStyle = "";
+        osHaloEdgeScope = "";
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (themePkg == null || snapshot == null || effectiveMode == DimMode.OFF || effectiveMode == DimMode.MAP_ONLY) {
+        if (snapshot == null || effectiveMode == DimMode.OFF) {
+            return;
+        }
+        if (effectiveMode == DimMode.MAP_ONLY) {
+            int cw = (themePkg != null && themePkg.model != null && themePkg.model.width > 0)
+                    ? themePkg.model.width : (getWidth() > 0 ? getWidth() : 1920);
+            int ch = (themePkg != null && themePkg.model != null && themePkg.model.height > 0)
+                    ? themePkg.model.height : (getHeight() > 0 ? getHeight() : 720);
+            canvas.save();
+            canvas.translate(-windowOffsetX, -windowOffsetY);
+            drawOverspeedAlertOverlay(canvas, cw, ch);
+            canvas.restore();
+            return;
+        }
+        if (themePkg == null) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -224,6 +282,7 @@ public final class DimSceneView extends View {
                 }
             }
             drawLayers(canvas, model, model.mapOverlayLayers, 0, 0, true, true, 1f);
+            drawOverspeedAlertOverlay(canvas, model.width, model.height);
             if (snapshot.showDebugHud) {
                 canvas.save();
                 canvas.translate(windowOffsetX, windowOffsetY);
@@ -267,6 +326,7 @@ public final class DimSceneView extends View {
                 canvas.drawRect(0, 0, model.width, model.height, paint);
                 paint.setAlpha(255);
             }
+            drawOverspeedAlertOverlay(canvas, model.width, model.height);
             if (snapshot.showCalibrator) {
                 drawCalibratorOverlay(canvas);
             }
@@ -275,6 +335,218 @@ public final class DimSceneView extends View {
             }
         }
         canvas.restore();
+    }
+
+    /**
+     * Pure-Java pulse factor helper (unit-tested):
+     * {@code pulseSpeedPct == 0} yields steady non-flashing intensity ({@code 0.85f});
+     * otherwise modulates a smooth cosine breathing wave scaled by {@code pulseSpeedPct}.
+     */
+    public static float computeOverspeedPulse(boolean severe, int pulseSpeedPct, long elapsedPhaseMs) {
+        if (pulseSpeedPct <= 0) {
+            return 0.85f;
+        }
+        int clampedSpeed = Math.max(50, Math.min(180, pulseSpeedPct));
+        long basePeriod = severe ? 1150L : 2000L;
+        long periodMs = Math.max(400L, Math.round(basePeriod * (100.0 / clampedSpeed)));
+        long phase = Math.max(0L, elapsedPhaseMs) % periodMs;
+        double rad = (2.0 * Math.PI * phase) / (double) periodMs;
+        float wave = (float) (0.5 - 0.5 * Math.cos(rad));
+        return severe ? (0.45f + 0.55f * wave) : (0.36f + 0.64f * wave);
+    }
+
+    /**
+     * Renders pure curved-edge breathing red glow aligned to the physical 12.3" Lynk & Co cluster
+     * visible outline ({@code dim-geometry.json}), keeping the center navigation area 100% unobstructed.
+     * Supports tunable width, intensity, breathing speed (including 0% steady), night intensity,
+     * color style (classic crimson vs. amber/red tiered), and edge scope (full curve vs. side wings).
+     */
+    private void drawOverspeedAlertOverlay(Canvas canvas, int w, int h) {
+        if (snapshot == null || w <= 0 || h <= 0) {
+            return;
+        }
+        if (effectiveMode == DimMode.THEME && !snapshot.overspeedAllowInTheme) {
+            resetOverspeedAnimation();
+            return;
+        }
+        long now = snapshot.nowElapsedMs > 0L
+                ? snapshot.nowElapsedMs
+                : android.os.SystemClock.elapsedRealtime();
+        int curLevel = snapshot.overspeedAlertLevel;
+        if (curLevel > 0) {
+            if (osEnterElapsedMs == 0L || osExitElapsedMs > 0L) {
+                osEnterElapsedMs = now;
+            }
+            osExitElapsedMs = 0L;
+            osLastLevel = curLevel;
+            osLastNightSim = snapshot.overspeedPreviewActive && snapshot.overspeedPreviewNightSim;
+        } else {
+            if (osLastLevel <= 0) {
+                osEnterElapsedMs = 0L;
+                osExitElapsedMs = 0L;
+                osLastNightSim = false;
+                return;
+            }
+            if (osExitElapsedMs == 0L) {
+                osExitElapsedMs = now;
+            }
+            if (now - osExitElapsedMs >= OVERSPEED_EXIT_MS) {
+                osLastLevel = 0;
+                osLastNightSim = false;
+                osEnterElapsedMs = 0L;
+                osExitElapsedMs = 0L;
+                return;
+            }
+        }
+
+        int drawLevel = curLevel > 0 ? curLevel : osLastLevel;
+        boolean severe = drawLevel >= 2;
+        float enterEnv = osEnterElapsedMs > 0L
+                ? Math.max(0f, Math.min(1f, (now - osEnterElapsedMs) / (float) OVERSPEED_ENTER_MS))
+                : 1f;
+        float exitEnv = osExitElapsedMs > 0L
+                ? Math.max(0f, Math.min(1f, 1f - ((now - osExitElapsedMs) / (float) OVERSPEED_EXIT_MS)))
+                : 1f;
+        long elapsedPhase = osEnterElapsedMs > 0L ? Math.max(0L, now - osEnterElapsedMs) : now;
+        float pulse = computeOverspeedPulse(severe, snapshot.overspeedPulseSpeedPct, elapsedPhase);
+        float basePeak = severe ? 0.90f : 0.68f;
+        float userIntensityScale = snapshot.overspeedIntensityPct / 100f;
+        boolean effectiveNight = snapshot.nightMode || osLastNightSim;
+        float nightScale = effectiveNight ? (snapshot.overspeedNightIntensityPct / 100f) : 1.0f;
+        float rawIntensity = Math.max(0f, enterEnv * exitEnv * pulse * basePeak * userIntensityScale * nightScale);
+        if (rawIntensity <= 0.01f) {
+            return;
+        }
+
+        ensureOverspeedHaloBitmaps(
+                w, h,
+                snapshot.overspeedWidthPct,
+                snapshot.overspeedColorStyle,
+                snapshot.overspeedEdgeScope);
+        Bitmap halo = severe ? osHaloSevereBitmap : osHaloMildBitmap;
+        if (halo == null || halo.isRecycled()) {
+            return;
+        }
+
+        canvas.save();
+        if (outlinePath != null) {
+            canvas.clipPath(outlinePath);
+        }
+        overspeedFillPaint.setShader(null);
+        tempSrcRect.set(0, 0, halo.getWidth(), halo.getHeight());
+        tempRect.set(0f, 0f, w, h);
+
+        int primaryAlpha = Math.max(0, Math.min(255, Math.round(255f * Math.min(1f, rawIntensity))));
+        overspeedFillPaint.setAlpha(primaryAlpha);
+        canvas.drawBitmap(halo, tempSrcRect, tempRect, overspeedFillPaint);
+
+        // When user dials intensity above 100% (up to 150%), add a lightweight boost pass for daylight visibility
+        if (rawIntensity > 1.02f) {
+            float boost = Math.min(0.55f, rawIntensity - 1.0f);
+            overspeedFillPaint.setAlpha(Math.max(0, Math.min(255, Math.round(255f * boost))));
+            canvas.drawBitmap(halo, tempSrcRect, tempRect, overspeedFillPaint);
+        }
+        overspeedFillPaint.setAlpha(255);
+        canvas.restore();
+    }
+
+    private void ensureOverspeedHaloBitmaps(int w, int h, int widthPct, String colorStyle, String edgeScope) {
+        String safeColor = colorStyle == null ? "CRIMSON" : colorStyle;
+        String safeScope = edgeScope == null ? "FULL_CURVE" : edgeScope;
+        if (osHaloMildBitmap != null && !osHaloMildBitmap.isRecycled()
+                && osHaloSevereBitmap != null && !osHaloSevereBitmap.isRecycled()
+                && osHaloW == w && osHaloH == h
+                && osHaloWidthPct == widthPct
+                && safeColor.equals(osHaloColorStyle)
+                && safeScope.equals(osHaloEdgeScope)) {
+            return;
+        }
+        recycleOverspeedHalos();
+        osHaloW = w;
+        osHaloH = h;
+        osHaloWidthPct = widthPct;
+        osHaloColorStyle = safeColor;
+        osHaloEdgeScope = safeScope;
+        int bw = Math.max(64, Math.round(w / (float) OVERSPEED_HALO_SCALE));
+        int bh = Math.max(32, Math.round(h / (float) OVERSPEED_HALO_SCALE));
+        osHaloMildBitmap = renderOverspeedHaloBitmap(bw, bh, w, h, false, widthPct, safeColor, safeScope);
+        osHaloSevereBitmap = renderOverspeedHaloBitmap(bw, bh, w, h, true, widthPct, safeColor, safeScope);
+    }
+
+    /**
+     * Bakes a smooth Gaussian-feathered inward halo hugging {@link #outlinePath}
+     * once on a software Canvas (1/4 resolution, ~345 KB). Scales width cleanly by {@code widthPct},
+     * supports tiered amber/crimson palette, and optionally feathers out top/bottom for side-wings-only mode.
+     */
+    private Bitmap renderOverspeedHaloBitmap(
+            int bw, int bh, int fullW, int fullH, boolean severe,
+            int widthPct, String colorStyle, String edgeScope) {
+        Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        float sx = bw / (float) fullW;
+        float sy = bh / (float) fullH;
+        Path scaledPath = new Path();
+        if (outlinePath != null) {
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(sx, sy);
+            outlinePath.transform(m, scaledPath);
+        } else {
+            scaledPath.addRect(0f, 0f, bw, bh, Path.Direction.CW);
+        }
+
+        c.save();
+        c.clipPath(scaledPath);
+
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+
+        boolean amberMild = !severe && "AMBER_RED".equalsIgnoreCase(colorStyle);
+        int deepCol = amberMild ? 0x00E67E00 : (severe ? 0x00E50914 : 0x00EF232A);
+        int vividCol = amberMild ? 0x00FF9F1C : (severe ? 0x00FF1E26 : 0x00FF3636);
+        int rimCol = amberMild ? 0x00FFD166 : (severe ? 0x00FF4A4A : 0x00FF5252);
+
+        float ws = Math.max(0.50f, Math.min(1.60f, widthPct / 100f));
+
+        // Layer 1: Wide atmospheric veil (~80px..245px inward at 1920x720)
+        p.setColor(((severe ? 0xD8 : 0xB8) << 24) | deepCol);
+        p.setStrokeWidth((severe ? 40f : 34f) * ws);
+        p.setMaskFilter(new android.graphics.BlurMaskFilter(
+                Math.max(4f, (severe ? 24f : 22f) * ws),
+                android.graphics.BlurMaskFilter.Blur.NORMAL));
+        c.drawPath(scaledPath, p);
+
+        // Layer 2: Mid-depth saturated glow
+        p.setColor(((severe ? 0xE8 : 0xC8) << 24) | vividCol);
+        p.setStrokeWidth((severe ? 18f : 14f) * ws);
+        p.setMaskFilter(new android.graphics.BlurMaskFilter(
+                Math.max(2.5f, (severe ? 11f : 10f) * ws),
+                android.graphics.BlurMaskFilter.Blur.NORMAL));
+        c.drawPath(scaledPath, p);
+
+        // Layer 3: Soft luminous bezel rim (zero hard step)
+        p.setColor(((severe ? 0xF2 : 0xCC) << 24) | rimCol);
+        p.setStrokeWidth((severe ? 5.5f : 4.2f) * Math.max(0.75f, Math.min(1.30f, ws)));
+        p.setMaskFilter(new android.graphics.BlurMaskFilter(
+                Math.max(1.5f, (severe ? 3.2f : 2.8f) * Math.max(0.75f, Math.min(1.30f, ws))),
+                android.graphics.BlurMaskFilter.Blur.NORMAL));
+        c.drawPath(scaledPath, p);
+
+        c.restore();
+
+        // Optional side-wings-only mode: softly feather out center top Zone A & bottom Zone H
+        if ("SIDES_ONLY".equalsIgnoreCase(edgeScope)) {
+            Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            int[] maskColors = new int[]{
+                    0xFFFFFFFF, 0xFFFFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0xFFFFFFFF, 0xFFFFFFFF
+            };
+            float[] maskStops = new float[]{0f, 0.19f, 0.33f, 0.67f, 0.81f, 1f};
+            maskPaint.setShader(new LinearGradient(0f, 0f, bw, 0f, maskColors, maskStops, Shader.TileMode.CLAMP));
+            c.drawRect(0f, 0f, bw, bh, maskPaint);
+        }
+        return bmp;
     }
 
     private void drawVideoScrim(Canvas canvas, DimThemeModel model) {

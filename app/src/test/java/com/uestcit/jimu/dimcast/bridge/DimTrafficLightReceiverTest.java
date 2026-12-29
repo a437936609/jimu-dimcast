@@ -46,4 +46,27 @@ public class DimTrafficLightReceiverTest {
         assertTrue(p2.clear);
         assertTrue(p2.lights.isEmpty());
     }
+
+    @Test
+    public void parseOverspeedValuesClampsAndNormalizesFields() {
+        DimTrafficLightReceiver.OverspeedPayload p1 = DimTrafficLightReceiver.parseOverspeedValues(
+                2, 1, 0, 1, 120, 100, 128);
+        assertEquals(2, p1.cameraOverSpeedType);
+        assertEquals(1, p1.intervalOverSpeed);
+        assertEquals(0, p1.roadOverSpeed);
+        assertEquals(1, p1.fullScreenOverSpeed);
+        assertEquals(120, p1.limitCameraSpeed);
+        assertEquals(100, p1.intervalCameraSpeed);
+        assertEquals(128, p1.avgSpeed);
+
+        DimTrafficLightReceiver.OverspeedPayload p2 = DimTrafficLightReceiver.parseOverspeedValues(
+                99, -3, 5, 0, -10, 999, 999);
+        assertEquals(2, p2.cameraOverSpeedType);
+        assertEquals(1, p2.intervalOverSpeed);
+        assertEquals(1, p2.roadOverSpeed);
+        assertEquals(0, p2.fullScreenOverSpeed);
+        assertEquals(0, p2.limitCameraSpeed);
+        assertEquals(255, p2.intervalCameraSpeed);
+        assertEquals(400, p2.avgSpeed);
+    }
 }

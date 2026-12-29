@@ -33,10 +33,13 @@ import java.io.File;
  */
 public final class DimOverlayHost {
     private static final String TAG = "DimOverlayHost";
-    private static final long FAST_TICK_MS = 50L;   // 20 FPS max for karaoke lyric / spin
+    private static final long FAST_TICK_MS = 50L;   // 20 FPS max for karaoke lyric / spin / overspeed glow
     private static final long MIN_RENDER_INTERVAL_MS = FAST_TICK_MS; // 20 FPS coalescing cap for high-rate signal ingress
     private static final long SLOW_TICK_MS = 1000L; // 1 Hz for clock
     private static final long MISSING_DISPLAY_WARN_INTERVAL_MS = 15_000L;
+    public static final long OVERSPEED_FADE_OUT_MS = 320L;
+    private static final int DEFAULT_DIM_WIDTH = 1920;
+    private static final int DEFAULT_DIM_HEIGHT = 720;
 
     private final Context appContext;
     private final DisplayManager displayManager;
@@ -45,6 +48,8 @@ public final class DimOverlayHost {
     private long lastMissingDisplayWarnMs;
     private boolean renderCoalescedPending;
     private long lastRenderElapsedMs;
+    private long overspeedLastActiveElapsedMs;
+    private boolean overspeedFromPreview;
 
     private Display dimDisplay;
     private WindowManager dimWm;
@@ -89,7 +94,7 @@ public final class DimOverlayHost {
     private final Runnable tickTask = new Runnable() {
         @Override
         public void run() {
-            if (!stateUsesOverlay(currentState) || !attached) {
+            if (currentState == DimVisualState.OFF || !attached) {
                 return;
             }
             renderNow();
@@ -100,7 +105,7 @@ public final class DimOverlayHost {
         @Override
         public void run() {
             renderCoalescedPending = false;
-            if (!stateUsesOverlay(currentState)) {
+            if (currentState == DimVisualState.OFF) {
                 return;
             }
             renderNow();
@@ -141,6 +146,72 @@ public final class DimOverlayHost {
                 || state == DimVisualState.MAP_OVERLAY;
     }
 
+    /** States where an overlay may be hosted (either continuously or on-demand for overspeed alert). */
+    public static boolean stateAllowsAnyOverlay(DimVisualState state) {
+        return stateUsesOverlay(state) || state == DimVisualState.PURE_MAP;
+    }
+
+    /** Pure decision helper: whether the window should stay attached for a given state and overspeed visibility. */
+    public static boolean shouldAttachWindow(DimVisualState state, boolean overspeedVisible) {
+        return shouldAttachWindow(state, overspeedVisible, false);
+    }
+
+    /**
+     * Pure decision helper supporting on-demand local settings preview during {@code IDLE_DEFAULT}
+     * (so users on factory-default {@code MAP_OVERLAY} without Amap presenting can preview on Display 1
+     * while normal non-preview driving keeps {@code IDLE_DEFAULT} detached at 0 gralloc).
+     */
+    public static boolean shouldAttachWindow(
+            DimVisualState state, boolean overspeedVisible, boolean idlePreviewVisible) {
+        if (state == null || state == DimVisualState.OFF) {
+            return false;
+        }
+        if (state == DimVisualState.IDLE_DEFAULT) {
+            return idlePreviewVisible;
+        }
+        if (state == DimVisualState.PURE_MAP) {
+            return overspeedVisible;
+        }
+        return stateUsesOverlay(state);
+    }
+
+    /** Pure decision helper: whether overspeed red-glow is permitted in the current visual state. */
+    public static boolean isOverspeedAllowedInState(DimVisualState state, boolean allowInTheme) {
+        return isOverspeedAllowedInState(state, allowInTheme, false);
+    }
+
+    /** Overload allowing local settings preview to render temporarily in {@code IDLE_DEFAULT}. */
+    public static boolean isOverspeedAllowedInState(
+            DimVisualState state, boolean allowInTheme, boolean previewActive) {
+        if (state == null || state == DimVisualState.OFF) {
+            return false;
+        }
+        if (state == DimVisualState.IDLE_DEFAULT) {
+            return previewActive;
+        }
+        if (state.isFullscreenTheme()) {
+            return allowInTheme;
+        }
+        return true;
+    }
+
+    /** Pure decision helper: whether overspeed red-glow animation is currently visible (active or fading out). */
+    public static boolean isOverspeedVisuallyActive(
+            int alertLevel, long lastActiveElapsedMs, long nowElapsedMs, long fadeOutMs) {
+        if (alertLevel > 0) {
+            return true;
+        }
+        if (lastActiveElapsedMs <= 0L || nowElapsedMs < lastActiveElapsedMs) {
+            return false;
+        }
+        return (nowElapsedMs - lastActiveElapsedMs) < fadeOutMs;
+    }
+
+    /** Pure decision helper: overspeed safety alert always unlocks 20 FPS regardless of park/moving ambient gate. */
+    public static long resolveAlertTickMs(boolean overspeedVisible, long fallbackTickMs) {
+        return overspeedVisible ? FAST_TICK_MS : fallbackTickMs;
+    }
+
     private void syncScenePackage() {
         DimThemePackageReader.LoadedPackage target = activePackageForState(currentState);
         if (sceneView != null && target != null && target != boundScenePkg) {
@@ -161,6 +232,10 @@ public final class DimOverlayHost {
                 sceneView.setVideoUnderlayActive(false);
                 sceneView.releaseBitmaps();
             }
+        }
+        if (next == DimVisualState.OFF) {
+            overspeedLastActiveElapsedMs = 0L;
+            overspeedFromPreview = false;
         }
         main.removeCallbacks(tickTask);
         renderNow();
@@ -186,7 +261,7 @@ public final class DimOverlayHost {
 
     public void requestRender() {
         main.post(() -> {
-            if (renderCoalescedPending || !stateUsesOverlay(currentState)) {
+            if (renderCoalescedPending || currentState == DimVisualState.OFF) {
                 return;
             }
             long now = android.os.SystemClock.elapsedRealtime();
@@ -325,14 +400,51 @@ public final class DimOverlayHost {
     private void renderNow() {
         main.removeCallbacks(coalescedRenderTask);
         renderCoalescedPending = false;
-        lastRenderElapsedMs = android.os.SystemClock.elapsedRealtime();
-        if (!stateUsesOverlay(currentState)) {
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
+        lastRenderElapsedMs = nowElapsed;
+        if (currentState == DimVisualState.OFF) {
+            lastMissingDisplayWarnMs = 0L;
+            overspeedLastActiveElapsedMs = 0L;
+            overspeedFromPreview = false;
+            detachWindow();
+            return;
+        }
+
+        DimDataSnapshot snap = DimDataHub.get().snapshot();
+        if (snap.overspeedAlertLevel > 0) {
+            overspeedFromPreview = snap.overspeedPreviewActive;
+        }
+        boolean previewOrFading = snap.overspeedPreviewActive
+                || (overspeedFromPreview && overspeedLastActiveElapsedMs > 0L
+                        && nowElapsed >= overspeedLastActiveElapsedMs
+                        && (nowElapsed - overspeedLastActiveElapsedMs) < OVERSPEED_FADE_OUT_MS);
+        boolean allowOverspeed = isOverspeedAllowedInState(
+                currentState, snap.overspeedAllowInTheme, previewOrFading);
+        int effectiveAlertLevel = allowOverspeed ? snap.overspeedAlertLevel : 0;
+        if (effectiveAlertLevel > 0) {
+            overspeedLastActiveElapsedMs = nowElapsed;
+        } else if (!allowOverspeed) {
+            overspeedLastActiveElapsedMs = 0L;
+            overspeedFromPreview = false;
+        }
+        boolean overspeedVisible = allowOverspeed && isOverspeedVisuallyActive(
+                effectiveAlertLevel, overspeedLastActiveElapsedMs, nowElapsed, OVERSPEED_FADE_OUT_MS);
+        if (!overspeedVisible) {
+            overspeedLastActiveElapsedMs = 0L;
+            overspeedFromPreview = false;
+        }
+        boolean idlePreviewVisible = overspeedVisible && previewOrFading;
+
+        if (!shouldAttachWindow(currentState, overspeedVisible, idlePreviewVisible)) {
             lastMissingDisplayWarnMs = 0L;
             detachWindow();
             return;
         }
+
         DimThemePackageReader.LoadedPackage renderPkg = activePackageForState(currentState);
-        if (renderPkg == null) {
+        boolean glowOnlyState = currentState == DimVisualState.PURE_MAP
+                || currentState == DimVisualState.IDLE_DEFAULT;
+        if (!glowOnlyState && renderPkg == null) {
             detachWindow();
             return;
         }
@@ -343,13 +455,14 @@ public final class DimOverlayHost {
             return;
         }
         if (findDimDisplay() == null || dimWm == null || rootView == null || sceneView == null) {
-            warnMissingDimDisplayThrottled(true, canDraw);
+            warnMissingDimDisplayThrottled(renderPkg != null || glowOnlyState, canDraw);
             return;
         }
 
         syncScenePackage();
-        DimDataSnapshot snap = DimDataHub.get().snapshot();
-        DimThemeModel model = renderPkg.model;
+        DimThemeModel model = renderPkg != null ? renderPkg.model : null;
+        int canvasW = (model != null && model.width > 0) ? model.width : DEFAULT_DIM_WIDTH;
+        int canvasH = (model != null && model.height > 0) ? model.height : DEFAULT_DIM_HEIGHT;
 
         File activeVid = activeParkVideoForState(currentState);
         boolean allowParkVideo = activeVid != null && DimSafetyGate.isParkVideoAllowed(
@@ -366,24 +479,32 @@ public final class DimOverlayHost {
 
         int winX, winY, winW, winH, format;
         DimMode sceneMode;
-        if (currentState.isFullscreenTheme()) {
+        if (glowOnlyState) {
+            // On-demand fullscreen translucent edge glow only; auto-detaches once fade-out completes.
             winX = 0;
             winY = 0;
-            winW = model.width;
-            winH = model.height;
-            format = model.hasThemeMapLayer() ? PixelFormat.TRANSLUCENT : PixelFormat.OPAQUE;
+            winW = canvasW;
+            winH = canvasH;
+            format = PixelFormat.TRANSLUCENT;
+            sceneMode = DimMode.MAP_ONLY;
+        } else if (currentState.isFullscreenTheme()) {
+            winX = 0;
+            winY = 0;
+            winW = canvasW;
+            winH = canvasH;
+            format = (model != null && model.hasThemeMapLayer()) ? PixelFormat.TRANSLUCENT : PixelFormat.OPAQUE;
             sceneMode = DimMode.THEME;
         } else {
-            if (model.hasActiveOverlayViewport()) {
+            if (overspeedVisible || (model != null && model.hasActiveOverlayViewport())) {
                 winX = 0;
                 winY = 0;
-                winW = model.width;
-                winH = model.height;
+                winW = canvasW;
+                winH = canvasH;
                 format = PixelFormat.TRANSLUCENT;
                 sceneMode = DimMode.MAP_OVERLAY;
             } else {
                 TightBoundsCalculator.Bounds b = TightBoundsCalculator.compute(
-                        model.mapOverlayLayers, snap, model.width, model.height, 4);
+                        model.mapOverlayLayers, snap, canvasW, canvasH, 4);
                 if (b.isEmpty()) {
                     main.removeCallbacks(tickTask);
                     detachWindow();
@@ -402,7 +523,7 @@ public final class DimOverlayHost {
         sceneView.setRenderState(sceneMode, winX, winY, snap, DimDataHub.get().getCoverArt());
 
         main.removeCallbacks(tickTask);
-        long delay = computeNextTickMs();
+        long delay = computeNextTickMs(overspeedVisible);
         if (delay > 0L) {
             main.postDelayed(tickTask, delay);
         }
@@ -476,6 +597,7 @@ public final class DimOverlayHost {
         }
         if (sceneView != null) {
             sceneView.setVideoUnderlayActive(false);
+            sceneView.resetOverspeedAnimation();
         }
         if (attached && dimWm != null && rootView != null) {
             try {
@@ -506,8 +628,14 @@ public final class DimOverlayHost {
                         DimDataHub.get().getSignalTrust(SignalKey.GEAR));
     }
 
-    private long computeNextTickMs() {
-        if (!stateUsesOverlay(currentState) || !attached) {
+    private long computeNextTickMs(boolean overspeedVisible) {
+        if (currentState == DimVisualState.OFF || !attached) {
+            return 0L;
+        }
+        if (overspeedVisible) {
+            return resolveAlertTickMs(true, 0L);
+        }
+        if (!stateUsesOverlay(currentState)) {
             return 0L;
         }
         DimThemePackageReader.LoadedPackage pkg = activePackageForState(currentState);

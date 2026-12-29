@@ -25,12 +25,15 @@ public class DimControlReceiver extends BroadcastReceiver {
             DimCastService.ACTION_TOGGLE_YIELD,
             DimCastService.ACTION_RELOAD_THEMES,
             DimCastService.ACTION_SYNC_XTZ_DIM,
-            DimCastService.ACTION_QUERY_STATE
+            DimCastService.ACTION_QUERY_STATE,
+            DimCastService.ACTION_OBD_CMD,
+            DimCastService.ACTION_OBD_BLE_OTA
     )));
 
     private static boolean isImportAction(String action) {
         return DimCastService.ACTION_SET_THEME.equals(action)
-                || DimCastService.ACTION_SYNC_XTZ_DIM.equals(action);
+                || DimCastService.ACTION_SYNC_XTZ_DIM.equals(action)
+                || DimCastService.ACTION_OBD_BLE_OTA.equals(action);
     }
 
     @Override

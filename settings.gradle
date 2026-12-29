@@ -14,4 +14,17 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "uestcit-dimcast"
-include(":app")
+include(":app", ":jimu-oemui")
+
+def resolveOemUi = {
+    def local = new File(rootDir, "jimu-oemui")
+    if (local.exists()) {
+        return local
+    }
+    def p = new File(rootDir, "../ota-apks/jimu.oemui")
+    if (!p.exists()) {
+        p = new File(rootDir, "../../ota-apks/jimu.oemui")
+    }
+    return p
+}
+project(":jimu-oemui").projectDir = resolveOemUi()

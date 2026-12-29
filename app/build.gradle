@@ -15,8 +15,8 @@ android {
         applicationId "com.uestcit.jimu.dimcast"
         minSdk 26
         targetSdk 28
-        versionCode 166
-        versionName "1.6.6"
+        versionCode 172
+        versionName "1.7.2"
         resourceConfigurations += ["zh", "zh-rCN"]
     }
 
@@ -78,6 +78,7 @@ android {
 }
 
 dependencies {
+    implementation project(":jimu-oemui")
     compileOnly files("${rootProject.projectDir}/libs/ecarx.adapterapi.jar")
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20240303"

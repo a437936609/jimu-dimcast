@@ -1,10 +1,11 @@
-name: Deploy DIM Designer to GitHub Pages
+name: Deploy DIM Designer & OBD Web BLE Console to GitHub Pages
 
 on:
   push:
     branches: ["main"]
     paths:
       - "designer/**"
+      - "hardware/jimu-obd/tools/web-ble-console.html"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -27,13 +28,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Assemble Pages bundle (Designer + Web BLE Console)
+        run: |
+          rm -rf _pages_dist
+          mkdir -p _pages_dist
+          cp -r designer/. _pages_dist/
+          cp hardware/jimu-obd/tools/web-ble-console.html _pages_dist/obd-console.html
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: 'designer'
+          path: '_pages_dist'
 
       - name: Deploy to GitHub Pages
         id: deployment

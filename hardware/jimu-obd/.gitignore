@@ -1,0 +1,23 @@
+# 编译产物与二进制固件（不入库，按需分发）
+dist/
+build/
+*.bin
+*.jota
+*.elf
+*.map
+
+# 本地工具缓存（如便携版 arduino-cli）
+.tools/
+
+# 实车 CAN 抓包原始日志与私有解锁帧表（严格保密，禁止入库）
+captures/
+*.csv
+!firmware/jimu_obd/partitions.csv
+*.asc
+*.crtd
+*.log
+private_frames.json
+secrets.json
+
+# 生成的内置网页头文件（由 scripts/build.ps1 自动从 webui/index.html 生成；可留一份默认兜底或按需忽略）
+# 注意：此处保留默认已生成的 web_ui_gz.h 以便直接用 Arduino IDE 打开也能编译

@@ -6,7 +6,7 @@ package com.uestcit.jimu.dimcast.mode;
  * and whether a shared idle fallback theme is configured.
  */
 public enum DimVisualState {
-    /** User selected OFF (or emergency hide): force-off HDMI cast and detach overlay. */
+    /** User selected OFF (or emergency hide): detach overlay and hand back to OEM cluster (keeps OEM navi cast). */
     OFF,
     /** User selected MAP_ONLY and Amap is presenting: pure map with zero overlay. */
     PURE_MAP,

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 领克 820A (753) 原厂日间色板（values-notnight 覆盖） -->
+    <color name="oem_canvas">#FFF2F2F2</color>
+    <color name="oem_nav_bg">#FFFFFFFF</color>
+    <color name="oem_nav_item_selected">#FFEBEBEB</color>
+    <color name="oem_nav_item_pressed">#FFE0E0E0</color>
+    <color name="oem_surface">#FFFFFFFF</color>
+    <color name="oem_surface_sub">#FFF3F3F3</color>
+    <color name="oem_surface_pressed">#FFE5E5E5</color>
+
+    <color name="oem_dialog_bg">#FFFFFFFF</color>
+    <color name="oem_dialog_divider">#1A000000</color>
+    <color name="oem_input_bg">#FFEAEAEA</color>
+    <color name="oem_input_stroke">#33000000</color>
+
+    <color name="oem_text_primary">#FF000000</color>
+    <color name="oem_text_secondary">#99000000</color>
+    <color name="oem_text_muted">#73000000</color>
+    <color name="oem_text_hint">#4D000000</color>
+
+    <color name="oem_divider">#1A000000</color>
+    <color name="oem_border">#24000000</color>
+
+    <!-- 弹窗与页面按钮（日间：主按钮纯黑实底白字，次按钮浅灰+黑描边） -->
+    <color name="oem_btn_primary_bg">#FF000000</color>
+    <color name="oem_btn_primary_bg_pressed">#B3000000</color>
+    <color name="oem_btn_primary_stroke">#FF000000</color>
+    <color name="oem_btn_primary_stroke_pressed">#B3000000</color>
+    <color name="oem_btn_primary_text">#FFFFFFFF</color>
+    <color name="oem_btn_primary_text_pressed">#CCFFFFFF</color>
+
+    <color name="oem_btn_secondary_bg">#FFEDEDED</color>
+    <color name="oem_btn_secondary_bg_pressed">#FFDCDCDC</color>
+    <color name="oem_btn_secondary_stroke">#66000000</color>
+    <color name="oem_btn_secondary_text">#FF000000</color>
+    <color name="oem_btn_secondary_text_pressed">#80000000</color>
+
+    <!-- 领克青绿功能强调色 & 日间高对比语义色 -->
+    <color name="oem_accent">#FF009E85</color>
+    <color name="oem_accent_pressed">#FF007D69</color>
+    <color name="oem_accent_soft">#1C009E85</color>
+    <color name="oem_accent_stroke">#B3009E85</color>
+    <color name="oem_on_accent">#FFFFFFFF</color>
+
+    <color name="oem_ok">#FF15803D</color>
+    <color name="oem_ok_soft">#1A16A34A</color>
+    <color name="oem_warn">#FFB45309</color>
+    <color name="oem_warn_soft">#1FD97706</color>
+    <color name="oem_warn_text">#FF92400E</color>
+    <color name="oem_danger">#FFDC2626</color>
+    <color name="oem_danger_pressed">#FFB91C1C</color>
+    <color name="oem_danger_soft">#1ADC2626</color>
+    <color name="oem_danger_stroke">#B3DC2626</color>
+    <color name="oem_danger_text">#FFB91C1C</color>
+
+    <!-- 原车控件（日间） -->
+    <color name="oem_switch_track_off">#FFCBD5E1</color>
+    <color name="oem_switch_track_off_disabled">#FFE2E8F0</color>
+    <color name="oem_switch_thumb">#FFFFFFFF</color>
+    <color name="oem_seekbar_track">#29000000</color>
+    <color name="oem_log_bg">#FFEFEFEF</color>
+
+    <!-- 原车反色 Toast（日间：深灰黑底 + 纯白字） -->
+    <color name="oem_toast_bg">#E61A1A1A</color>
+    <color name="oem_toast_text">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 领克原厂 TipC2 (tip2_base_content + tip2_message) 对齐弹窗骨架 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/oem_dlg_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/oem_bg_dialog"
+    android:gravity="center_horizontal"
+    android:minHeight="@dimen/oem_dialog_min_height"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/oem_dlg_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="56dp"
+        android:layout_marginTop="@dimen/oem_dialog_title_top"
+        android:layout_marginEnd="56dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textAllCaps="false"
+        android:textColor="@color/oem_text_primary"
+        android:textSize="@dimen/oem_dialog_title_text_size"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/oem_dlg_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="64dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="64dp"
+        android:gravity="center"
+        android:textAllCaps="false"
+        android:textColor="@color/oem_text_secondary"
+        android:textSize="@dimen/oem_dialog_subtitle_text_size"
+        android:visibility="gone" />
+
+    <!-- 中间内容承载区：wrap_content + minHeight 避免浮动 Dialog 中 0dp+weight 塌陷 -->
+    <LinearLayout
+        android:id="@+id/oem_dlg_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:minHeight="168dp"
+        android:orientation="vertical">
+
+        <ScrollView
+            android:id="@+id/oem_dlg_msg_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fadeScrollbars="false"
+            android:overScrollMode="ifContentScrolls"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/oem_dlg_message"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.2"
+                android:paddingStart="@dimen/oem_dialog_msg_margin_h"
+                android:paddingTop="@dimen/oem_dialog_msg_margin_v"
+                android:paddingEnd="@dimen/oem_dialog_msg_margin_h"
+                android:paddingBottom="@dimen/oem_dialog_msg_margin_v"
+                android:textAllCaps="false"
+                android:textColor="@color/oem_text_primary"
+                android:textSize="@dimen/oem_dialog_msg_text_size" />
+        </ScrollView>
+
+        <FrameLayout
+            android:id="@+id/oem_dlg_custom_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="52dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="52dp"
+            android:paddingBottom="24dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- 底部原车按钮行：264x72dp、间距 32dp、距底 48dp -->
+    <LinearLayout
+        android:id="@+id/oem_dlg_btn_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="48dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="@dimen/oem_dialog_btn_margin_bottom"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/oem_dlg_btn_neutral"
+            android:layout_width="@dimen/oem_dialog_btn_width"
+            android:layout_height="@dimen/oem_dialog_btn_height"
+            android:background="@drawable/oem_bg_btn_secondary"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:stateListAnimator="@null"
+            android:textAllCaps="false"
+            android:textColor="@color/oem_btn_secondary_text_sel"
+            android:textSize="@dimen/oem_dialog_btn_text_size"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/oem_dlg_btn_negative"
+            android:layout_width="@dimen/oem_dialog_btn_width"
+            android:layout_height="@dimen/oem_dialog_btn_height"
+            android:background="@drawable/oem_bg_btn_secondary"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:stateListAnimator="@null"
+            android:textAllCaps="false"
+            android:textColor="@color/oem_btn_secondary_text_sel"
+            android:textSize="@dimen/oem_dialog_btn_text_size"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/oem_dlg_btn_positive"
+            android:layout_width="@dimen/oem_dialog_btn_width"
+            android:layout_height="@dimen/oem_dialog_btn_height"
+            android:background="@drawable/oem_bg_btn_primary"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:stateListAnimator="@null"
+            android:textAllCaps="false"
+            android:textColor="@color/oem_btn_primary_text_sel"
+            android:textSize="@dimen/oem_dialog_btn_text_size"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
